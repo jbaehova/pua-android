@@ -26,6 +26,12 @@ focus() {
 }
 media() { adb shell cmd media_session volume --stream 3 --get 2>/dev/null | grep -oE 'volume is [0-9]+' | tr -d '\r'; }
 
+# Touches are dropped on a locked phone, so a good half of these checks would fail for that reason alone.
+if adb shell dumpsys window 2> /dev/null | grep -q 'isKeyguardShowing=true'; then
+  echo "The phone is locked. Unlock it and run this again: the touch checks need it." >&2
+  exit 2
+fi
+
 owner_before=$(focus)
 media_before=$(media)
 

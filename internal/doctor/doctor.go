@@ -156,6 +156,12 @@ func Run(serial string) (checks []Check, ok bool) {
 		p.Close()
 	}
 
+	// A locked phone still works for most things, and the owner should know which ones it does not.
+	if strings.Contains(sh("dumpsys window | grep -m1 isKeyguardShowing="), "isKeyguardShowing=true") {
+		add(Check{Level: "info", Name: "screen lock", Detail: "the phone is locked right now",
+			Fix: "Agents can still read and act on apps. Taps by coordinates, drags, buttons in web pages and typing Korean need it unlocked"})
+	}
+
 	// Leftovers from earlier sessions
 	displays := sh("dumpsys window displays | grep -c 'Display: mDisplayId'")
 	if displays == "" {
