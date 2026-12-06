@@ -259,7 +259,11 @@ final class Displays {
     static volatile boolean assumeLocked;
 
     static boolean keyguardLocked() {
-        if (assumeLocked) return true;
+        return assumeLocked || reallyLocked();
+    }
+
+    /** Whether the lock screen is up, whatever assumeLocked says. */
+    static boolean reallyLocked() {
         try {
             IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window");
             Object wm = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);

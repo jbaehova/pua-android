@@ -64,10 +64,25 @@ final class Rpc {
     private final Server server;
     private int[] mainSize;
 
+    final Power power;
+
     Rpc(Automation automation, Displays displays, Server server) {
         this.automation = automation;
         this.displays = displays;
         this.server = server;
+        this.power = new Power(automation.input);
+    }
+
+    /** Requests that read or act on a screen, and so need the phone's screen to be on. */
+    private static final java.util.Set<String> NEEDS_SCREEN = new java.util.HashSet<>(java.util.Arrays.asList(
+            "observe", "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "screenshot"));
+
+    Object call(String method, JSONObject p) throws Exception {
+        boolean woke = NEEDS_SCREEN.contains(method) && !(paused && ACTIONS.contains(method)) && power.ensureAwake();
+        Object result = dispatch(method, p);
+        // Say so once the phone had to be woken: its screen is on now, which the owner may notice.
+        if (woke && result instanceof JSONObject) ((JSONObject) result).put("wokePhone", true);
+        return result;
     }
 
     /** What an action did: the display it acted on, when it started, and details for the agent. */
@@ -80,6 +95,9 @@ final class Rpc {
         boolean web;
         /** A link into an app (a search, a place) shows its window first and its results a moment later. */
         boolean loading;
+        /** The element a tap went to, and the ref mark from before it (see Automation.refMark). 0 when not a tap. */
+        int tapped;
+        int refMark;
 
         Done(int display, long since) {
             this.display = display;
@@ -93,7 +111,7 @@ final class Rpc {
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
             "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "handoff"));
 
-    Object call(String method, JSONObject p) throws Exception {
+    private Object dispatch(String method, JSONObject p) throws Exception {
         if (paused && ACTIONS.contains(method)) {
             throw new RpcError("paused", "the owner paused the agent. Do nothing on the phone until the owner resumes it; tell the owner you are waiting");
         }
@@ -217,11 +235,35 @@ final class Rpc {
             d.since = automation.events.now() - 1;
         }
         JSONObject s = settled(d.display, d.since, d.timeoutMs, d.web);
+        if (d.tapped > 0 && d.timeoutMs > 0 && midTransition(s, d.tapped, d.refMark)) {
+            // The tapped element is gone and nothing new has come: the screen was read between two states, as a
+            // card that opens into an editor is. Give it a moment and read again.
+            android.os.SystemClock.sleep(300);
+            long extra = automation.events.now();
+            JSONObject again = settled(d.display, extra, SETTLE_TIMEOUT_MS, d.web);
+            again.put("settledMs", s.optLong("settledMs") + 300 + again.optLong("settledMs"));
+            s = again;
+        }
         for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
             String k = it.next();
             s.put(k, d.info.get(k));
         }
         return s;
+    }
+
+    /** Whether a read after a tap shows neither the tapped element nor any element that was not there before. */
+    private static boolean midTransition(JSONObject screen, int tapped, int refMark) {
+        JSONArray windows = screen.optJSONArray("windows");
+        if (windows == null) return false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                int ref = nodes.optJSONObject(j).optInt("ref");
+                if (ref == tapped || ref >= refMark) return false;
+            }
+        }
+        return true;
     }
 
     /** Performs one action without reading the screen afterwards. */
@@ -344,6 +386,10 @@ final class Rpc {
         }
         Done done = new Done(automation.displayOf(ref), automation.events.now());
         String action = p.optString("action", "click");
+        if ("click".equals(action) || "tap".equals(action)) {
+            done.tapped = ref;
+            done.refMark = automation.refMark();
+        }
         String via = "accessibility";
         switch (action) {
             case "click":

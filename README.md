@@ -15,7 +15,7 @@ Tools that let an agent drive a phone already exist. pua-android is built to mak
 - **No accessibility permission.** There is no accessibility service to enable, and the ones you already run keep running. Tools based on `uiautomator` switch them off while they read the screen.
 - **No keyboard switch.** Korean and other languages are typed as they are, with your own keyboard left in place.
 - **No Node or Python on the computer.** pua-android is one binary. The only other thing it needs is `adb`.
-- **No giving up your screen.** Apps the agent opens run on a hidden background display, muted. You keep using the phone, and the agent can keep working while the phone is locked.
+- **No giving up your screen.** Apps the agent opens run on a hidden background display, muted. You keep using the phone, and the agent can keep working while the phone is locked. If the screen is off, pua-android turns it on at the lock screen for as long as the agent works, and off again afterwards.
 
 ## Install
 

@@ -83,6 +83,11 @@ final class Server {
         if (shutDown) return;
         shutDown = true;
         try {
+            if (rpc != null) rpc.power.release();
+        } catch (Throwable t) {
+            System.out.println("power release failed: " + t);
+        }
+        try {
             if (displays != null) displays.releaseAll();
         } catch (Throwable t) {
             System.out.println("release failed: " + t);

@@ -54,6 +54,11 @@ final class Automation {
     private final Map<Integer, Entry> entryByRef = new HashMap<>();
     private int nextRef = 1;
 
+    /** The ref the next new element will get: anything at or above it was not on a screen before. */
+    int refMark() {
+        return nextRef;
+    }
+
     /** Packages whose task was handed to the owner's screen. */
     static final java.util.Set<String> movedToOwner = java.util.concurrent.ConcurrentHashMap.newKeySet();
 

@@ -60,6 +60,7 @@ type settled struct {
 	Display             int          `json:"display"`
 	SettledMs           *int         `json:"settledMs"`
 	StillChanging       bool         `json:"stillChanging"`
+	WokePhone           bool         `json:"wokePhone"`
 	Via                 string       `json:"via"`
 	TextVia             string       `json:"textVia"`
 	Ref                 int          `json:"ref"`
@@ -121,6 +122,9 @@ func (s *Session) note(display int) {
 	}
 }
 
+// wokeNote goes before an answer for which the phone's screen had to be turned on.
+const wokeNote = "(The phone was asleep, so its screen was turned on for this. It stays locked, and goes back to sleep when you are done.)"
+
 // noChange is how screen.Diff ends when nothing differs.
 const noChange = "(no visible change)"
 
@@ -150,6 +154,9 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 			// A stopwatch, a countdown or a video never goes quiet: say so instead of calling it settled.
 			timing = fmt.Sprintf(" (read after %d ms; the screen keeps updating)", *r.SettledMs)
 		}
+	}
+	if r.WokePhone {
+		preface = wokeNote + " " + preface
 	}
 	return Result{Text: preface + timing + "\n" + body}
 }

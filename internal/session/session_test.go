@@ -326,6 +326,12 @@ func TestAStaleRefComesWithTheScreenAsItIsNow(t *testing.T) {
 	}
 }
 
+func TestAnswerSaysWhenThePhoneHadToBeWoken(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"open": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":400,"wokePhone":true}`})
+	r, _ := s.Open("Example", "")
+	mustContain(t, r.Text, "The phone was asleep, so its screen was turned on", "It stays locked", "Opened Example")
+}
+
 func TestWaitSaysWhetherTheTextCame(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"timedOut":true,"waitedMs":3050}`})
 	r, err := s.Wait("Saved", false, 3000, "")
