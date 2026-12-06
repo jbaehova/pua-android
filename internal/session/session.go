@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,6 +63,7 @@ type settled struct {
 	Moved               *bool        `json:"moved"`
 	MovedFromMainScreen bool         `json:"movedFromMainScreen"`
 	AudioNote           string       `json:"audioNote"`
+	Package             string       `json:"package"`
 	OpenedOnMain        bool         `json:"openedOnMain"`
 	TimedOut            bool         `json:"timedOut"`
 	WaitedMs            int          `json:"waitedMs"`
@@ -75,6 +78,20 @@ type stepResult struct {
 	Via     string `json:"via"`
 	TextVia string `json:"textVia"`
 	Error   string `json:"error"`
+}
+
+// appTips are short notes about apps whose layout hides something agents are often asked for. They are added to
+// what open returns for that app.
+var appTips = map[string]string{
+	"com.kakao.talk": "the owner's chat with themself is called My Chatroom (나와의 채팅). Reach it from the Friends tab: the owner's own profile at the top, then My Chatroom.",
+}
+
+// screenshotWidth is the width screenshots are scaled to. PUA_ANDROID_SHOT_WIDTH overrides it for experiments.
+func screenshotWidth() int {
+	if v, err := strconv.Atoi(os.Getenv("PUA_ANDROID_SHOT_WIDTH")); err == nil && v >= 240 && v <= 1440 {
+		return v
+	}
+	return 720
 }
 
 func New(p *phone.Phone, coords bool) *Session {
@@ -159,7 +176,7 @@ type shot struct {
 
 func (s *Session) shot(display string) (*shot, error) {
 	var r shot
-	err := s.Phone.CallInto("screenshot", map[string]any{"display": display, "maxWidth": 720, "quality": 70}, 0, &r)
+	err := s.Phone.CallInto("screenshot", map[string]any{"display": display, "maxWidth": screenshotWidth(), "quality": 70}, 0, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +286,9 @@ func (s *Session) Open(app, display string) (Result, error) {
 	}
 	if r.AudioNote != "" {
 		preface += " " + r.AudioNote + "."
+	}
+	if tip := appTips[r.Package]; tip != "" {
+		preface += " Tip: " + tip
 	}
 	if r.OpenedOnMain {
 		preface = fmt.Sprintf("%s did not open on the agent screen. It came up on the owner's screen instead, which some apps insist on. Tell the owner, and use display \"main\" to work with it there.", app)
