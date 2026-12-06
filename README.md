@@ -2,7 +2,8 @@
 
 **Phone Use Agent for Android.** Add one MCP server to Claude Code, Codex, Cursor or any other agent, and it can use your own Android phone, while you keep using it.
 
-<!-- DEMO GIF PLACEHOLDER: put the demo here. Left: the owner's screen, in normal use. Right: the agent working on the hidden background display. -->
+<p align="center"><img src="assets/demo.gif" width="460" alt="Left: the owner's screen with a stopwatch that keeps running. Right: the agent's hidden screen, where Claude Code works out a tip split in Calculator and then opens a Wikipedia page."></p>
+<p align="center"><sub>A real Claude Code run. The stopwatch on the owner's screen keeps running, untouched, while the agent works on its hidden screen.</sub></p>
 
 Tools that let an agent drive a phone already exist. pua-android is built to make it feel good on the phone you use every day: fast, cheap in tokens, and without taking the screen away from you. It is tuned first for Samsung Galaxy.
 
@@ -156,12 +157,12 @@ Six everyday tasks in system apps (alarm, timer, dark mode, a note with Korean t
 
 | Six tasks, total | mobile-mcp 1.0.21 | agent-device 0.21.46 | pua-android |
 | --- | --- | --- | --- |
-| Wall time | 230 s | 224 s | 107 to 117 s |
-| Model calls | 58 | 83 | 38 to 43 |
-| Input tokens | 1.82M | 5.07M | 0.36M to 0.44M |
+| Wall time | 230 s | 224 s | 114 to 119 s |
+| Model calls | 58 | 83 | 42 to 43 |
+| Input tokens | 1.82M | 5.07M | 0.41M to 0.42M |
 | Runs that took over the owner's screen | 6 of 6 | 6 of 6 | 0 of 18 |
 
-Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17). The other tools were run once per task; pua-android was run for three rounds, and the ranges are the three round totals. Every counted run succeeded. One pua-android calendar run was left out because an event from the previous round had not finished syncing its deletion. The pua-android numbers were taken with its earlier TypeScript host and the same phone-side server; they have not been measured again since the host moved to Go. Tasks, harness and run summaries are in [`bench/`](bench/).
+Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17), with Claude Code in headless mode on Opus at high effort as the agent and the same six tasks for every tool. The other tools (mobile-mcp 1.0.21, agent-device 0.21.46) were run once per task. pua-android v0.1.0 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. Tasks, harness and run summaries are in [`bench/`](bench/).
 
 These are small samples on one phone. Run the harness on yours and open an issue with what you see.
 
