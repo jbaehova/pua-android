@@ -18,7 +18,7 @@ final class Clipboards {
     private Clipboards() {
     }
 
-    static void paste(Automation automation, AccessibilityNodeInfo field, String text, int display) throws Exception {
+    static void paste(Input input, AccessibilityNodeInfo field, String text, int display) throws Exception {
         Object clipboard = service();
         ClipData previous = null;
         try {
@@ -38,11 +38,11 @@ final class Clipboards {
                 KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PASTE, 0);
                 KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PASTE, 0);
                 if (display >= 0) {
-                    Automation.setDisplayId(down, display);
-                    Automation.setDisplayId(up, display);
+                    Input.setDisplayId(down, display);
+                    Input.setDisplayId(up, display);
                 }
-                automation.inject(down);
-                automation.inject(up);
+                input.inject(down);
+                input.inject(up);
                 SystemClock.sleep(150);
             }
         } finally {

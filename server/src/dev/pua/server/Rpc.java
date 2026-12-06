@@ -114,7 +114,7 @@ final class Rpc {
             case "batch":
                 return batch(p);
             case "apps":
-                return new JSONObject().put("apps", displays.apps());
+                return new JSONObject().put("apps", displays.targets.apps());
             case "screenshot": {
                 int d = display(p, true);
                 int maxWidth = p.optInt("maxWidth", 720);
@@ -132,12 +132,12 @@ final class Rpc {
             case "display":
                 return displayInfo(p);
             case "debug_events":
-                return automation.recentEvents(p.optLong("ms", 5000));
+                return automation.events.recentEvents(p.optLong("ms", 5000));
             case "debug_borrow":
                 displays.markBorrowed(p.getInt("task"));
                 return new JSONObject().put("ok", true);
             case "hit":
-                return automation.hitInfo(display(p, true), p.getInt("x"), p.getInt("y"));
+                return automation.guard.hitInfo(display(p, true), p.getInt("x"), p.getInt("y"));
             case "policy":
                 Policy.set(p);
                 return new JSONObject().put("ok", true);
@@ -198,46 +198,46 @@ final class Rpc {
                 return act(p);
             case "tap": {
                 int d = display(p, true);
-                automation.checkPoint(d, p.getInt("x"), p.getInt("y"));
-                Done done = new Done(d, automation.now());
+                automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                Done done = new Done(d, automation.events.now());
                 long hold = p.optLong("holdMs", 40);
-                if (hold > 40) automation.press(p.getInt("x"), p.getInt("y"), d, hold);
-                else automation.tap(p.getInt("x"), p.getInt("y"), d);
+                if (hold > 40) automation.input.press(p.getInt("x"), p.getInt("y"), d, hold);
+                else automation.input.tap(p.getInt("x"), p.getInt("y"), d);
                 return done;
             }
             case "double_tap": {
                 int d = display(p, true);
-                automation.checkPoint(d, p.getInt("x"), p.getInt("y"));
-                Done done = new Done(d, automation.now());
-                automation.doubleTap(p.getInt("x"), p.getInt("y"), d);
+                automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                Done done = new Done(d, automation.events.now());
+                automation.input.doubleTap(p.getInt("x"), p.getInt("y"), d);
                 return done;
             }
             case "pinch": {
                 int d = display(p, true);
-                Done done = new Done(d, automation.now());
+                Done done = new Done(d, automation.events.now());
                 boolean in = !"out".equals(p.optString("direction", "in"));
                 int small = 150;
                 int large = 700;
-                automation.pinch(p.getInt("x"), p.getInt("y"), in ? small : large, in ? large : small, p.optLong("durationMs", 400), d);
+                automation.input.pinch(p.getInt("x"), p.getInt("y"), in ? small : large, in ? large : small, p.optLong("durationMs", 400), d);
                 return done;
             }
             case "swipe": {
                 int d = display(p, true);
-                Done done = new Done(d, automation.now());
-                automation.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                Done done = new Done(d, automation.events.now());
+                automation.input.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
                 return done;
             }
             case "scroll": {
                 int d = display(p, true);
-                Done done = new Done(d, automation.now());
-                done.info.put("moved", automation.scrollScreen(d, !"up".equals(p.optString("direction", "down"))));
+                Done done = new Done(d, automation.events.now());
+                done.info.put("moved", automation.scroller.scrollScreen(d, !"up".equals(p.optString("direction", "down"))));
                 return done;
             }
             case "key":
                 return key(p);
             case "open": {
                 int d = display(p, true);
-                Done done = new Done(d, automation.now());
+                Done done = new Done(d, automation.events.now());
                 done.timeoutMs = OPEN_TIMEOUT_MS;
                 JSONObject r = displays.open(p.getString("target"), d);
                 String pkg = r.optString("package", "");
@@ -270,7 +270,7 @@ final class Rpc {
         } else {
             ref = p.getInt("ref");
         }
-        Done done = new Done(automation.displayOf(ref), automation.now());
+        Done done = new Done(automation.displayOf(ref), automation.events.now());
         String action = p.optString("action", "click");
         String via = "accessibility";
         switch (action) {
@@ -285,16 +285,16 @@ final class Rpc {
                 done.since = Math.max(done.since, automation.actedAt);
                 break;
             case "set_text":
-                done.info.put("textVia", automation.setText(ref, p.getString("text"), p.optString("method", "auto")));
+                done.info.put("textVia", automation.text.setText(ref, p.getString("text"), p.optString("method", "auto")));
                 break;
             case "type":
-                done.info.put("textVia", automation.type(ref, p.getString("text"), p.optString("method", "auto")));
+                done.info.put("textVia", automation.text.type(ref, p.getString("text"), p.optString("method", "auto")));
                 break;
             case "scroll_down":
-                automation.scroll(ref, true);
+                automation.scroller.scroll(ref, true);
                 break;
             case "scroll_up":
-                automation.scroll(ref, false);
+                automation.scroller.scroll(ref, false);
                 break;
             default:
                 throw new RpcError("bad_action", "unknown action " + action);
@@ -316,15 +316,15 @@ final class Rpc {
         java.util.Set<Integer> seen = new java.util.HashSet<>();
         addRefs(first, seen);
         for (int i = 0; i < more; i++) {
-            long since = automation.now();
+            long since = automation.events.now();
             boolean moved;
             try {
-                moved = automation.scrollScreen(d, true);
+                moved = automation.scroller.scrollScreen(d, true);
             } catch (RpcError e) {
                 break;
             }
             if (!moved) break;
-            automation.settle(d, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+            automation.events.settle(d, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
             JSONObject page = automation.observe(d);
             // The list moved, so new elements must be there. If the tree has not caught up yet, read once more.
             if (!addRefs(page, seen)) {
@@ -337,13 +337,13 @@ final class Rpc {
         boolean reachedEnd = pages.length() < more;
         // Reading must not leave the screen somewhere else: go back up as far as it went down.
         for (int i = 0; i < pages.length(); i++) {
-            long since = automation.now();
+            long since = automation.events.now();
             try {
-                if (!automation.scrollScreen(d, false)) break;
+                if (!automation.scroller.scrollScreen(d, false)) break;
             } catch (RpcError e) {
                 break;
             }
-            automation.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+            automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
         }
         JSONObject back = automation.observe(d);
         return first.put("pages", pages).put("reachedEnd", reachedEnd).put("final", back);
@@ -375,9 +375,9 @@ final class Rpc {
             if (!scroll || !"label_not_found".equals(e.code)) throw e;
         }
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
-            long since = automation.now();
-            boolean moved = automation.scrollScreen(d, true);
-            automation.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+            long since = automation.events.now();
+            boolean moved = automation.scroller.scrollScreen(d, true);
+            automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
             try {
                 return automation.findByLabel(d, label, 300);
             } catch (RpcError e) {
@@ -405,9 +405,9 @@ final class Rpc {
         if (code == KeyEvent.KEYCODE_APP_SWITCH && d != 0) {
             throw new RpcError("no_recents", "recent apps are only on the main screen");
         }
-        if (code == KeyEvent.KEYCODE_ENTER) automation.checkEnter(d);
-        Done done = new Done(d, automation.now());
-        automation.key(code, d);
+        if (code == KeyEvent.KEYCODE_ENTER) automation.guard.checkEnter(d);
+        Done done = new Done(d, automation.events.now());
+        automation.input.key(code, d);
         return done;
     }
 
@@ -417,12 +417,12 @@ final class Rpc {
             // No text to look for: a plain pause. In a batch it counts from when the previous step acted, so
             // "start, pause 5000, stop" lets five seconds pass between the two taps.
             long ms = Math.min(p.optLong("timeoutMs", 1000), 10_000);
-            long now = automation.now();
+            long now = automation.events.now();
             long from = Math.min(now, p.optLong("pauseFrom", now));
             Done pause = new Done(d, now);
             pause.timeoutMs = 0;
             if (from + ms > now) android.os.SystemClock.sleep(from + ms - now);
-            pause.info.put("found", true).put("paused", true).put("waitedMs", automation.now() - from);
+            pause.info.put("found", true).put("paused", true).put("waitedMs", automation.events.now() - from);
             return pause;
         }
         String text = p.getString("text");
@@ -441,7 +441,7 @@ final class Rpc {
                 done.info.put("found", false).put("timedOut", true).put("waitedMs", Displays.now() - start);
                 return done;
             }
-            automation.settle(d, automation.now(), QUIET_MS, 1000, 1000);
+            automation.events.settle(d, automation.events.now(), QUIET_MS, 1000, 1000);
         }
     }
 
@@ -475,13 +475,13 @@ final class Rpc {
                     throw new RpcError("wait_timed_out", "\"" + step.optString("text") + "\" did not " + (step.optBoolean("gone") ? "disappear" : "appear"));
                 }
                 if (i < steps.length() - 1) {
-                    automation.settle(done.display, done.since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, done.timeoutMs == 0 ? 0 : SETTLE_TIMEOUT_MS);
+                    automation.events.settle(done.display, done.since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, done.timeoutMs == 0 ? 0 : SETTLE_TIMEOUT_MS);
                 }
             } catch (RpcError e) {
                 if (!result.has("ok")) results.put(result.put("ok", false));
                 result.put("ok", false).put("code", e.code).put("error", e.getMessage());
                 int d = last != null ? last.display : display(step, true);
-                JSONObject s = settled(d, last != null ? last.since : automation.now(), SETTLE_TIMEOUT_MS);
+                JSONObject s = settled(d, last != null ? last.since : automation.events.now(), SETTLE_TIMEOUT_MS);
                 return s.put("steps", results).put("stoppedAt", i + 1);
             }
         }
@@ -558,8 +558,8 @@ final class Rpc {
 
     /** Settles after an action that started at since, then returns the screen of the display it acted on. */
     private JSONObject settled(int display, long since, long timeoutMs) throws Exception {
-        long waited = automation.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
-        boolean stillChanging = automation.stillChanging;
+        long waited = automation.events.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
+        boolean stillChanging = automation.events.stillChanging;
         JSONObject screen = automation.observe(display).put("settledMs", waited).put("display", display);
         if (stillChanging) screen.put("stillChanging", true);
         return screen;

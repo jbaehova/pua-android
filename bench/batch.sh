@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 tool=$1; shift
 for t in "$@"; do
   echo "=== $tool $t $(date +%H:%M:%S)"
+  # A mistyped task id must not pass silently as "the previous result".
+  if ! grep -q "\"id\": *\"$t\"" tasks.json; then echo "unknown task $t, skipped" >&2; continue; fi
   node run.mjs "$tool" "$t" > /dev/null 2>&1
   tail -1 results/runs.jsonl | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); print({k: d[k] for k in ['task','exitCode','wallMs','turns','modelCalls','toolCalls','toolResultTextChars','toolResultImages','toolErrors','costUsd','nightModes','answer']})"
   if [[ $t == T5-calendar ]]; then ./calendar-check.sh 1324 --delete; fi
