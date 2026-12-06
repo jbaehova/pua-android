@@ -138,7 +138,7 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	}
 	if r.scrolled && strings.HasSuffix(body, noChange) {
 		// A web page lists elements beyond the part in view, so scrolling it can change nothing in the list.
-		body = strings.TrimSuffix(body, noChange) + "(scrolled; what is in view now was already listed, as web pages list more than the part in view)"
+		body = strings.TrimSuffix(body, noChange) + "(scrolled, and the elements read the same as before: they were already listed, as on a web page, or this screen draws what only a screenshot shows)"
 	}
 	timing := ""
 	if r.SettledMs != nil {

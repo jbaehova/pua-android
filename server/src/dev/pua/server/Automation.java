@@ -212,8 +212,23 @@ final class Automation {
     }
 
     private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out) throws JSONException {
+        return walk(n, windowId, display, depth, out, 0);
+    }
+
+    /** hidden counts the ancestors right above n that said they were not visible. */
+    private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out, int hidden) throws JSONException {
         int visited = 1;
-        if (!n.isVisibleToUser()) return visited;
+        if (!n.isVisibleToUser()) {
+            // Some containers say they are not visible while what they hold is: the holder Compose wraps classic
+            // views in does (the Play Store's "About this app" is one such screen). So look a little below a hidden
+            // element before giving up on it. Content that really is hidden says so itself.
+            if (hidden >= 2) return visited;
+            for (int i = 0; i < n.getChildCount(); i++) {
+                AccessibilityNodeInfo c = n.getChild(i);
+                if (c != null) visited += walk(c, windowId, display, depth, out, hidden + 1);
+            }
+            return visited;
+        }
         boolean keep = isMeaningful(n);
         int childDepth = depth;
         // A web page's blocks (paragraphs, headings, table cells, list items) mostly have no text of their own and

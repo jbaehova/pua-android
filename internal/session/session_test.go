@@ -273,7 +273,7 @@ func TestScrollSaysItMovedWhenTheListDidNotChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, r.Text, "(scrolled; what is in view now was already listed")
+	mustContain(t, r.Text, "(scrolled, and the elements read the same as before")
 	if strings.Contains(r.Text, "(no visible change)") {
 		t.Errorf("a scroll that moved was reported as no change: %s", r.Text)
 	}

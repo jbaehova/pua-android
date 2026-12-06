@@ -547,7 +547,7 @@ func NodeLine(n Node, coords bool) string {
 	if n.Hint != "" {
 		parts = append(parts, "hint="+quote(clip(n.Hint, 60)))
 	}
-	if label == "" && n.Hint == "" && n.ID != "" {
+	if label == "" && n.Hint == "" && n.ID != "" && !strings.Contains(n.ID, "resource_name_obfuscated") {
 		parts = append(parts, "#"+n.ID)
 	}
 	if len(n.Range) == 3 {
