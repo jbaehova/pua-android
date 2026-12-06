@@ -312,6 +312,11 @@ final class Displays {
             cmd.add("android.intent.action.VIEW");
             cmd.add("-d");
             cmd.add(target);
+            // Browsers open every link from another app in a new tab, and leave it there. With an application id
+            // they reuse the tab they opened for that app before, so an agent's links take up one tab in all.
+            cmd.add("--es");
+            cmd.add("com.android.browser.application_id");
+            cmd.add("dev.pua.android");
             // Find out which app takes the link, so the caller can wait for its window.
             String handler = lastLine(exec("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-d", target));
             if (handler.contains("/")) {
