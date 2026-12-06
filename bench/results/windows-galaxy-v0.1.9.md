@@ -26,3 +26,11 @@ T29 started unlocked. The other six tasks started with the keyguard showing. Ope
 - **T29 site search.** A fresh run with the phone unlocked and Select to Speak enabled took **42.329 seconds, 8 model calls and 7 tool calls**. The tool trace showed the query in the Wikipedia search field, the Busan city suggestion and the article's infobox value of 3,285,147 residents (January 2026). Screen lock also differed during the two runs, so this pair cannot isolate the service's effect on latency. See the [T21 accessibility experiment](t21-chrome-accessibility.md) for the separate service toggle test.
 
 After validation, Select to Speak and its shortcut were off. The PUA server and display layer counts were zero and only the main display remained.
+
+## Follow-up · Chrome stayed silent after the session
+
+After the Windows validation runs, Chrome on the main display played video silently while the YouTube app still played sound. The PUA server had exited. Android reported `PLAY_AUDIO: default` for Chrome. For YouTube it reported `No operations.` and `Default mode: allow`. Setting only Chrome's `PLAY_AUDIO` to `allow` restored audible playback, as confirmed by the tester. The device media volume stayed at the same level during recovery.
+
+In [Displays.java](../../server/src/dev/pua/server/Displays.java), `muteForAgent` saves the package's playback mode before setting it to `ignore`. It looks for a line containing `PLAY_AUDIO: <mode>` and otherwise saves the literal `default`. If Chrome initially had no explicit entry, the parser could have missed Android's reported default of `allow` and restored a different mode. Chrome's mode before its first PUA session was never recorded, so this explanation still needs a controlled reproduction.
+
+For the next session, record the playback mode and test audio on the main display before opening a test app on the agent display. Repeat both checks after normal shutdown and after handoff. Cover an app with no explicit entry and one with an explicit playback restriction. A fix should preserve the original playback behavior in both cases.
