@@ -15,7 +15,7 @@ The host is Go (`cmd/`, `internal/`). The phone-side server is Java (`server/`);
 
 The server's parts, in `server/src/dev/pua/server/`: `Rpc` (the methods), `Automation` (reading screens, refs, clicks), `Events` (when a screen has settled), `Input` (touches and keys), `TextEntry`, `Scroller`, `Guard` and `Policy` (the owner's limits), `Displays` (the agent display and its tasks), `Targets` (app names, settings pages, shortcuts) and `Clipboards`.
 
-`make smoke` runs `bench/smoke.sh`: scripted steps through the CLI with an expected result each (taps, text, a slider, a drag, a web page, leaving nothing behind). It is written for a Galaxy with an English interface; other phones will need other expectations. Run it after changing the server or the text that screens are shown as.
+`make smoke` runs `bench/smoke.sh`: scripted steps through the CLI with an expected result each (taps, text, a slider, a drag, web pages, the owner's limits on a payment button and a password field, leaving nothing behind). It is written for a Galaxy with an English interface; other phones will need other expectations. Run it after changing the server or the text that screens are shown as.
 
 `bin/pua-android rpc <method> '<json params>'` calls the phone-side server directly, which helps when debugging.
 

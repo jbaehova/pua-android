@@ -106,6 +106,34 @@ check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5
 check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
 check "web page scrolls" "$(p scroll down)" 'Did scroll'
 
+# A page of our own, served from this computer: typing into a web form, a web button, and the owner's limits
+# (a payment button and a password field must be refused, by element and by coordinates).
+if command -v python3 > /dev/null; then
+  port=8767
+  (cd "$ROOT/bench" && exec python3 -m http.server "$port" --bind 127.0.0.1 > /dev/null 2>&1) &
+  web_pid=$!
+  trap 'kill "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1' EXIT
+  adb reverse "tcp:$port" "tcp:$port" > /dev/null
+  page=$(p open "http://localhost:$port/smoke-page.html")
+  check "a page of our own opens with its content" "$page" 'heading "Smoke page"'
+  check "web checkboxes come with the note about their state" "$page" 'does not report whether its checkboxes'
+  name=$(grep -A1 'text "Name"' <<< "$page" | ref 'input'); [[ -n "$name" ]] || name=$(ref ' input$' <<< "$page")
+  out=$(p set-text "$name" '홍길동')
+  check "korean text goes into a web field" "$out" 'input "홍길동"'
+  check "and it went in without the direct-set fallback" "$(grep -c 'Warning' <<< "$out")" '^0$'
+  check "a web button's effect is in the same answer" "$(p tap 'Press me')" 'text "pressed"'
+  check "a payment button is refused" "$(p tap '결제하기')" 'looks like a payment'
+  at=$(p observe --coords | grep -E 'button "결제하기"' | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
+  check "and refused by coordinates too" "$(p tap-xy "${at%,*}" "${at#*,}")" 'looks like a payment'
+  paid=$(p observe)
+  check "nothing was paid" "$(grep -c 'PAID' <<< "$paid") $(grep -c 'not paid' <<< "$paid")" '^0 1$'
+  pw=$(p observe | ref 'password')
+  check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
+  kill "$web_pid" 2> /dev/null; wait "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1; trap - EXIT
+else
+  echo "skip  the page of our own (python3 is needed to serve it)"
+fi
+
 # Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'

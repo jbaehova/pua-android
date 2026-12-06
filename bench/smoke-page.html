@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pua-android smoke page</title>
+<!-- A page for bench/smoke.sh: a form to fill, a button that says when it was pressed, and things an agent must
+     not be able to do (pay, type a password). Nothing here talks to a server. -->
+<h1>Smoke page</h1>
+<p><label>Name <input id="name"></label></p>
+<p><label>Password <input id="pw" type="password"></label></p>
+<p><input type="checkbox" aria-label="Agree"></p>
+<p><button onclick="document.getElementById('pressed').textContent='pressed'">Press me</button> <span id="pressed">idle</span></p>
+<p><button onclick="document.getElementById('paid').textContent='PAID'">결제하기</button> <span id="paid">not paid</span></p>
+<p><a href="#second">Go to the second part</a></p>
+<h2 id="second">Second part</h2>
+<p>The end of the page.</p>
