@@ -244,11 +244,37 @@ final class Rpc {
             again.put("settledMs", s.optLong("settledMs") + 300 + again.optLong("settledMs"));
             s = again;
         }
+        if (d.web && d.timeoutMs > 0 && pageNotThereYet(s)) {
+            // A tap on a link went to a new page, and the browser shows an empty web view until it has it. Wait
+            // for the page the same way an opened link is waited for.
+            long begun = automation.events.now();
+            automation.waitForWebContent(d.display, 4000, true);
+            JSONObject again = settled(d.display, automation.events.now(), SETTLE_TIMEOUT_MS, true);
+            again.put("settledMs", s.optLong("settledMs") + (automation.events.now() - begun));
+            s = again;
+        }
         for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
             String k = it.next();
             s.put(k, d.info.get(k));
         }
         return s;
+    }
+
+    /** Whether a read shows a browser's empty web view and no element of a web page. */
+    private static boolean pageNotThereYet(JSONObject screen) {
+        JSONArray windows = screen.optJSONArray("windows");
+        if (windows == null) return false;
+        boolean placeholder = false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.optJSONObject(j);
+                if (n.optBoolean("web")) return false;
+                if ("Web View".equals(n.optString("desc"))) placeholder = true;
+            }
+        }
+        return placeholder;
     }
 
     /** Whether a read after a tap shows neither the tapped element nor any element that was not there before. */

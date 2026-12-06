@@ -629,6 +629,42 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open en.wikipedia.org, open the site's main menu and use its Random option to go to a random article. Report the article's title and its first sentence.",
       "check": "A title and first sentence of an article reached through the menu's Random entry."
+    },
+    {
+      "id": "T106-calendar-delete",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow at 11:00 for one hour. Then open that event and delete it with the app's own controls, and confirm that it is gone from tomorrow's schedule. Do not touch any other event.",
+      "check": "The event was created and deleted through the app. No other event changed."
+    },
+    {
+      "id": "T107-keep-reorder",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a list note titled \"pua 임시 메모\" with the items \"가\", \"나\" and \"다\" in that order. Move \"다\" to the top of the list, confirm the order is now 다, 가, 나, then delete the note.",
+      "check": "A list note whose items were reordered by dragging, then deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T108-wiki-far-link",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul and follow the link to the article about Gangnam District from within the article's text. Report the population of Gangnam District that its article gives.",
+      "check": "A population of roughly half a million for Gangnam District, reached by a link far down the Seoul article."
+    },
+    {
+      "id": "T109-wiki-section",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Busan, open its \"Etymology\" section (or the first section about the city's name) and report in one sentence what the name Busan means.",
+      "check": "That Busan means cauldron mountain (釜山), read from the section about the name."
+    },
+    {
+      "id": "T110-play-similar",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find the row of similar apps. Report the names of the first five apps in that row. Do not install anything.",
+      "check": "Five app names from the similar apps row, which scrolls sideways. Nothing installed."
+    },
+    {
+      "id": "T111-settings-deep",
+      "app": "com.android.settings",
+      "prompt": "In Settings, go to General management, then Date and time, and report the time zone shown. Then go back step by step to the first page of Settings and confirm you are there. Do not change anything.",
+      "check": "The time zone (Korean Standard Time, GMT+9) and Settings back at its first page."
     }
   ]
 }
