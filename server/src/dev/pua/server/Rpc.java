@@ -193,6 +193,7 @@ final class Rpc {
 
     /** Performs one action without reading the screen afterwards. */
     private Done perform(String method, JSONObject p) throws Exception {
+        pointsFromRefs(method, p);
         switch (method) {
             case "act":
                 return act(p);
@@ -224,7 +225,14 @@ final class Rpc {
             case "swipe": {
                 int d = display(p, true);
                 Done done = new Done(d, automation.events.now());
-                automation.input.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                if (p.optBoolean("drag")) {
+                    automation.guard.checkPoint(d, p.getInt("x1"), p.getInt("y1"));
+                    automation.input.drag(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), d);
+                    // What the drop does comes after the finger lifts, so settling counts from there.
+                    done.since = automation.events.now();
+                } else {
+                    automation.input.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                }
                 return done;
             }
             case "scroll": {
@@ -256,6 +264,24 @@ final class Rpc {
                 return waitFor(p);
             default:
                 throw new RpcError("unknown_method", "unknown method " + method);
+        }
+    }
+
+    /**
+     * Lets a gesture name elements instead of coordinates: "ref" stands for x,y and "ref2" for x2,y2. The
+     * gesture then goes to the middle of the element, on the display the element is on.
+     */
+    private void pointsFromRefs(String method, JSONObject p) throws Exception {
+        if (!"tap".equals(method) && !"double_tap".equals(method) && !"pinch".equals(method) && !"swipe".equals(method)) return;
+        if (p.has("ref") && !p.has("x")) {
+            int ref = parseRef(p.get("ref"));
+            int[] c = automation.center(ref);
+            p.put("x", c[0]).put("y", c[1]).put("x1", c[0]).put("y1", c[1]);
+            if (!p.has("display")) p.put("display", automation.displayOf(ref));
+        }
+        if (p.has("ref2") && !p.has("x2")) {
+            int[] c = automation.center(parseRef(p.get("ref2")));
+            p.put("x2", c[0]).put("y2", c[1]);
         }
     }
 
@@ -525,7 +551,9 @@ final class Rpc {
                 step.put("holdMs", 700);
                 return "tap";
             case "swipe":
-                step.put("x1", step.getInt("x")).put("y1", step.getInt("y"));
+            case "drag":
+                if (step.has("x")) step.put("x1", step.getInt("x")).put("y1", step.getInt("y"));
+                step.put("drag", "drag".equals(what));
                 return "swipe";
             case "scroll":
                 return "scroll";

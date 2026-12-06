@@ -121,9 +121,9 @@ Nine tools, with short definitions, so they cost little context in every model c
 | --- | --- |
 | `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot. With `more`, it also scrolls down and reads several screens in one call |
 | `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display`. App links go straight to a result (`nmap://search?query=서울역`, `coupang://search?q=..`). Shortcuts set an alarm (`alarm:07:30?days=weekdays`), start a timer (`timer:3m`) or open a filled-in calendar event (`event:?title=..&start=2026-12-06T15:00`) in one step |
-| `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet |
+| `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet. On a slider, set text sets its value (`50%`) |
 | `press` | Press a key such as back or enter |
-| `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
+| `gesture` | Tap, long press, double tap, swipe, drag, scroll or pinch, by coordinates or from one element to another, when no plain action fits. Drag reorders rows |
 | `wait` | Wait until text appears or disappears, or pause for a set time |
 | `batch` | Run up to 30 steps in order in one call, then answer once |
 | `handoff` | Move the agent screen's app to your own screen, for a step only you can do (login, payment, a one-time code) |

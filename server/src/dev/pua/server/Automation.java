@@ -229,6 +229,11 @@ final class Automation {
             int slash = id.indexOf(":id/");
             o.put("id", slash >= 0 ? id.substring(slash + 4) : id);
         }
+        AccessibilityNodeInfo.RangeInfo range = n.getRangeInfo();
+        if (range != null && !n.isEditable()) {
+            // A slider or progress bar: its lowest, highest and current value.
+            o.put("range", new JSONArray().put(range.getMin()).put(range.getMax()).put(range.getCurrent()));
+        }
         StringBuilder f = new StringBuilder();
         if (n.isClickable()) f.append('c');
         if (n.isLongClickable()) f.append('l');
@@ -343,6 +348,16 @@ final class Automation {
     int displayOf(int ref) {
         Entry e = entryByRef.get(ref);
         return e == null ? -1 : e.display;
+    }
+
+    /** The point in the middle of an element, brought into view first when it is part of a web page. */
+    int[] center(int ref) throws RpcError {
+        AccessibilityNodeInfo n = node(ref);
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.isEmpty() && webRole(n) != null) r = showOnScreen(n);
+        if (r.isEmpty()) throw new RpcError("off_screen", "@e" + ref + " is not in view. Scroll to it first");
+        return new int[] {r.centerX(), r.centerY()};
     }
 
     /**

@@ -23,6 +23,8 @@ type Node struct {
 	Y     int    `json:"y"`
 	W     int    `json:"w"`
 	H     int    `json:"h"`
+	// Range is the lowest, highest and current value of a slider or progress bar.
+	Range []float64 `json:"range,omitempty"`
 	// Break marks the first element of a block of a web page (a paragraph, a heading, a table cell): text is
 	// not joined across it.
 	Break bool `json:"brk,omitempty"`
@@ -520,6 +522,10 @@ func NodeLine(n Node, coords bool) string {
 	if label == "" && n.Hint == "" && n.ID != "" {
 		parts = append(parts, "#"+n.ID)
 	}
+	if len(n.Range) == 3 {
+		num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+		parts = append(parts, "value="+num(n.Range[2])+" ("+num(n.Range[0])+" to "+num(n.Range[1])+")")
+	}
 	var flags []string
 	f := n.Flags
 	if strings.Contains(f, "c") && !actionable[r] {
@@ -687,6 +693,10 @@ func Diff(prev, next *Snapshot, o Options) (text string, full bool) {
 			removed = append(removed, "- "+a.line[ref])
 		}
 	}
+	// The same elements in another order (a row dragged to a new place) is a change no line shows.
+	if reordered(a.order, b) || reordered(b.order, a) {
+		return Format(next, o), true
+	}
 	total := len(added) + len(removed) + len(changed)
 	if total == 0 {
 		return nextHeaders + "\n(no visible change)", false
@@ -704,6 +714,23 @@ func Diff(prev, next *Snapshot, o Options) (text string, full bool) {
 	out = append(out, added...)
 	out = append(out, removed...)
 	return strings.Join(out, "\n"), false
+}
+
+// reordered reports whether the refs of order that other also has come in a different order there.
+func reordered(order []int, other lineSet) bool {
+	var common []int
+	for _, ref := range order {
+		if _, ok := other.line[ref]; ok {
+			common = append(common, ref)
+		}
+	}
+	i := 0
+	for _, ref := range other.order {
+		if i < len(common) && common[i] == ref {
+			i++
+		}
+	}
+	return i != len(common)
 }
 
 // ParseRef accepts "@e12", "e12" or "12".

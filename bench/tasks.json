@@ -163,6 +163,49 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, search Naver for \"서울 날씨\" and report tomorrow's forecast for Seoul: the morning and afternoon weather and temperatures.",
       "check": "Tomorrow's morning and afternoon weather and temperatures from Naver's weather box."
+    },
+    {
+      "id": "T29-web-search",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open en.wikipedia.org and use the site's own search box to search for Busan. Open the article and report the population of the city that it gives.",
+      "check": "About 3.3 million, read from the Busan article reached through Wikipedia's search box."
+    },
+    {
+      "id": "T30-volume",
+      "app": "com.android.settings",
+      "prompt": "In Settings, set the media volume to about half, report what the slider shows, then set it back to exactly what it was before.",
+      "check": "Media volume ends at its starting level (9 of 15 on the test phone)."
+    },
+    {
+      "id": "T31-reorder",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app's world clock, move Seoul above San Francisco in the list, confirm the new order, then move it back below San Francisco.",
+      "check": "The list ends as San Francisco, then Seoul."
+    },
+    {
+      "id": "T32-storage",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find how much of the phone's internal storage is used and how large it is in total. Do not change anything.",
+      "check": "Used and total storage as Settings shows them."
+    },
+    {
+      "id": "T33-battery",
+      "app": "com.android.settings",
+      "prompt": "In Settings, report the current battery level and whether power saving is on. Do not change anything.",
+      "check": "The battery percentage and the power saving state."
+    },
+    {
+      "id": "T34-play-review",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and report the overall rating and the text and star rating of the first user review it shows. Do not install anything.",
+      "check": "The rating (about 4.6) and one review with its stars. Nothing installed.",
+      "private": true
+    },
+    {
+      "id": "T35-timer-typed",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, set the timer to 1 minute 30 seconds with the app's own controls on the Timer tab, start it, confirm that it is counting down, then cancel it.",
+      "check": "A timer of 1:30 was started through the Timer tab and cancelled."
     }
   ]
 }

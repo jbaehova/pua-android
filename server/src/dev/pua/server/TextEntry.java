@@ -54,7 +54,9 @@ final class TextEntry {
      */
     /** Returns how the text went in: "paste", "keys" or "set". */
     private String enterText(int ref, String text, boolean append, String method) throws Exception {
-        AccessibilityNodeInfo n = editable(a.node(ref));
+        AccessibilityNodeInfo named = a.node(ref);
+        if (!named.isEditable() && named.getRangeInfo() != null) return setSlider(named, text, a.displayOf(ref));
+        AccessibilityNodeInfo n = editable(named);
         if (Policy.isBlocked(str(n.getPackageName()))) {
             throw new RpcError("blocked_app", n.getPackageName() + " is blocked for agents");
         }
@@ -120,6 +122,71 @@ final class TextEntry {
         }
         setTextOn(n, expected);
         return "set";
+    }
+
+    /**
+     * Sets a slider (volume, brightness) to a value given as a number on its own scale or as a percent. The
+     * accessibility action is tried first. Sliders that do not take it get a touch at the matching point.
+     */
+    private String setSlider(AccessibilityNodeInfo n, String text, int display) throws Exception {
+        if (Policy.isBlocked(str(n.getPackageName()))) {
+            throw new RpcError("blocked_app", n.getPackageName() + " is blocked for agents");
+        }
+        AccessibilityNodeInfo.RangeInfo range = n.getRangeInfo();
+        float min = range.getMin();
+        float max = range.getMax();
+        String t = text.trim();
+        float value;
+        try {
+            if (t.endsWith("%")) value = min + (max - min) * Float.parseFloat(t.substring(0, t.length() - 1).trim()) / 100f;
+            else value = Float.parseFloat(t);
+        } catch (NumberFormatException e) {
+            throw new RpcError("not_a_number", "this is a slider from " + trim(min) + " to " + trim(max) + ". Give a number in that range, or a percent such as 50%");
+        }
+        value = Math.max(min, Math.min(max, value));
+        if (range.getType() == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT) value = Math.round(value);
+        float step = Math.max((max - min) / 50f, 0.5f);
+        if (n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)) {
+            Bundle b = new Bundle();
+            b.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value);
+            n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), b);
+            if (sliderAt(n, value, step)) return "progress";
+        }
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.isEmpty() || Displays.keyguardLocked() || max <= min) {
+            throw new RpcError("action_failed", "the slider did not take the value");
+        }
+        float share = (value - min) / (max - min);
+        // The track is a little shorter than the element: the thumb needs room at both ends.
+        int pad = Math.min(r.width(), r.height()) / 2;
+        int x = r.centerX();
+        int y = r.centerY();
+        if (r.width() >= r.height()) x = r.left + pad + Math.round((r.width() - 2 * pad) * share);
+        else y = r.bottom - pad - Math.round((r.height() - 2 * pad) * share);
+        a.guard.checkPoint(display, x, y);
+        a.input.tap(x, y, display);
+        if (sliderAt(n, value, Math.max(step, (max - min) / 10f))) return "touch";
+        throw new RpcError("action_failed", "the slider did not take the value. It now reads " + trim(current(n)));
+    }
+
+    private static boolean sliderAt(AccessibilityNodeInfo n, float value, float tolerance) {
+        long start = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - start < 500) {
+            if (Math.abs(current(n) - value) <= tolerance) return true;
+            SystemClock.sleep(50);
+        }
+        return false;
+    }
+
+    private static float current(AccessibilityNodeInfo n) {
+        n.refresh();
+        AccessibilityNodeInfo.RangeInfo range = n.getRangeInfo();
+        return range == null ? Float.NaN : range.getCurrent();
+    }
+
+    private static String trim(float f) {
+        return f == Math.rint(f) ? String.valueOf((long) f) : String.valueOf(f);
     }
 
     /** A number picker's field: a child of a NumberPicker, or the edit field the picker swaps in while editing. */
