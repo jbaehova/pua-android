@@ -136,7 +136,10 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	} else {
 		body, _ = screen.Diff(prev, &snap, s.options())
 	}
-	if r.scrolled && strings.HasSuffix(body, noChange) {
+	if r.scrolled && strings.Contains(body, noChange) && screen.Windowed(&snap) {
+		// A long web page is listed from what is in view, so after a scroll the list starts somewhere else.
+		body = screen.Format(&snap, s.options())
+	} else if r.scrolled && strings.HasSuffix(body, noChange) {
 		// A web page lists elements beyond the part in view, so scrolling it can change nothing in the list.
 		body = strings.TrimSuffix(body, noChange) + "(scrolled, and the elements read the same as before: they were already listed, as on a web page, or this screen draws what only a screenshot shows)"
 	}
@@ -249,8 +252,9 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 		return n.Role + "\x00" + n.Text + "\x00" + n.Desc + "\x00" + n.Hint
 	}
 	for _, w := range r.Windows {
-		screen.MarkWeb(w.Nodes)
-		for _, n := range w.Nodes {
+		// Only what the first read listed counts as shown: a long web page is cut off, and goes on below.
+		shown, _, _ := screen.PageWindow(w.Nodes, screen.WebBudget, false)
+		for _, n := range shown {
 			seen[key(n)] = true
 		}
 	}
@@ -266,14 +270,20 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 			screen.MarkWeb(w.Nodes)
 			var fresh []screen.Node
 			for _, n := range w.Nodes {
-				if seen[key(n)] {
-					continue
+				if !seen[key(n)] {
+					fresh = append(fresh, n)
 				}
+			}
+			// Of a long web page, each screen adds what came into view, up to the same budget as a read.
+			fresh, _, below := screen.PageWindowOf(w.Nodes, fresh, screen.WebBudget)
+			for _, n := range fresh {
 				seen[key(n)] = true
-				fresh = append(fresh, n)
 			}
 			for _, l := range screen.Lines(fresh, s.Coords) {
 				b.WriteString("\n" + l)
+			}
+			if below > 0 && i == len(r.Pages)-1 {
+				fmt.Fprintf(&b, "\n(The page goes on: %d elements further down are left out.)", below)
 			}
 		}
 	}

@@ -131,7 +131,7 @@ Nine tools, with short definitions, so they cost little context in every model c
 
 Every action waits for the screen to settle and answers with only what changed, so the agent rarely needs a separate read. A screen that never settles, such as a running stopwatch, is read after a moment instead of waited out. App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and a miss answers with the closest matches.
 
-Web pages are read as text. A paragraph is one line with its links marked inline (`{@e41 capital}`), and short items in a row, such as a menu or a table row, share a line. An article or a search result page costs about half the tokens it would as one line per element.
+Web pages are read as text. A paragraph is one line with its links marked inline (`{@e41 capital}`), and short items in a row, such as a menu or a table row, share a line. An article or a search result page costs about half the tokens it would as one line per element. A long page is listed from what is in view, up to about 12,000 characters, with a count of what is above and below: scrolling moves on from there.
 
 ## You stay in control
 

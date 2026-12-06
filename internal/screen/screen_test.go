@@ -3,6 +3,7 @@ package screen
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -259,6 +260,59 @@ func TestWebCheckboxesComeWithANoteAboutTheirState(t *testing.T) {
 	native := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "app", Nodes: []Node{{Ref: 1, Role: "CheckBox", Text: "Bacon", Flags: "cx"}}}}}
 	if got := Format(native, Options{AgentDisplay: 2}); strings.Contains(got, "web page") {
 		t.Errorf("Format() of an app's checkbox = %q", got)
+	}
+}
+
+func TestLongWebPageIsListedFromWhatIsInView(t *testing.T) {
+	words := strings.Repeat("word ", 12) // 60 characters
+	page := func(above, inView, below int) []Node {
+		nodes := []Node{{Ref: 1, Depth: 0, Role: "WebView", Y: 1000, H: 2000, Flags: "s"}}
+		ref := 2
+		add := func(n int, y, h int) {
+			for i := 0; i < n; i++ {
+				nodes = append(nodes, Node{Ref: ref, Depth: 1, Role: "TextView", Text: fmt.Sprintf("%s%d.", words, ref), Y: y, H: h, W: 800, Web: true, Break: true})
+				ref++
+			}
+		}
+		add(above, 0, 0)     // squeezed flat against the top edge
+		add(inView, 900, 40) // in view
+		add(below, 2000, 0)  // squeezed flat against the bottom edge
+		return append(nodes, Node{Ref: 9999, Depth: 0, Role: "Button", Text: "Toolbar", Flags: "c"})
+	}
+
+	// A short page comes whole, also the part above the view.
+	small := page(5, 10, 5)
+	if kept, above, below := PageWindow(small, WebBudget, false); len(kept) != len(small) || above+below != 0 {
+		t.Errorf("short page: kept %d of %d, above %d, below %d", len(kept), len(small), above, below)
+	}
+
+	// A long one starts at what is in view and stops at the budget. What is not part of the page stays.
+	long := page(50, 100, 400)
+	kept, above, below := PageWindow(long, WebBudget, false)
+	if above != 50 || below == 0 || below >= 400 {
+		t.Errorf("long page: above %d (want 50), below %d (want some of the 400)", above, below)
+	}
+	if kept[0].Ref != 1 || kept[1].Ref != 52 || kept[len(kept)-1].Ref != 9999 {
+		t.Errorf("long page keeps refs %d, %d ... %d; want the web view, the first element in view, and the toolbar", kept[0].Ref, kept[1].Ref, kept[len(kept)-1].Ref)
+	}
+	text := Format(&Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: long}}}, Options{AgentDisplay: 2})
+	if !strings.Contains(text, "50 elements above it and") || !strings.Contains(text, "observe with more") {
+		t.Errorf("Format() of a long page lacks the note about what is left out:\n%.300s", text[len(text)-300:])
+	}
+	if len(text) > 2*WebBudget {
+		t.Errorf("Format() of a long page is %d characters", len(text))
+	}
+
+	// Hidden helpers of a page have no size at all and sit in the corner: they are not "above".
+	helper := append([]Node{long[0], {Ref: 5000, Depth: 1, Role: "Button", ID: "menu", Web: true, Flags: "c"}}, long[1:]...)
+	if kept, above, _ := PageWindow(helper, WebBudget, false); above != 50 || kept[1].Ref != 5000 {
+		t.Errorf("page with a hidden helper: above %d (want 50), second kept ref %d (want the helper)", above, kept[1].Ref)
+	}
+
+	// Reading on after a scroll: of the elements not listed yet, those above the view are left out as well.
+	rest, above, _ := PageWindowOf(long, long[1:20], WebBudget)
+	if len(rest) != 0 || above != 19 {
+		t.Errorf("reading on: kept %d, above %d; want nothing kept of 19 elements above the view", len(rest), above)
 	}
 }
 

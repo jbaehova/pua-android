@@ -62,6 +62,26 @@ final class Scroller {
         return swipeScroll(n, forward, a.displayOf(ref));
     }
 
+    /**
+     * How many elements a web page has above its view (counted up to three): it lists them squeezed flat against
+     * the top edge. Other content does not say, and counts as being at its top.
+     */
+    private static int countAbove(AccessibilityNodeInfo n, int top, int[] seen) {
+        int count = 0;
+        for (int i = 0; i < n.getChildCount() && count < 3; i++) {
+            if (seen[0]++ > 3000) return count;
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c == null) continue;
+            Rect r = new Rect();
+            c.getBoundsInScreen(r);
+            // Flat but as wide as it was: scrolled out through the top. (Hidden helpers of a page have no width
+            // either, and sit in the top left corner whatever the scroll position.)
+            if (webRole(c) != null && r.height() <= 0 && r.width() > 0 && r.bottom <= top + 1) count++;
+            count += countAbove(c, top, seen);
+        }
+        return count;
+    }
+
     private static boolean isPicker(AccessibilityNodeInfo n) {
         return n.getClassName() != null && n.getClassName().toString().endsWith("Picker");
     }
@@ -75,6 +95,9 @@ final class Scroller {
         Rect r = new Rect();
         n.getBoundsInScreen(r);
         if (r.isEmpty()) return false;
+        // Dragging down on content that is already at its top is "pull to refresh": it reloads a web page and
+        // whatever was typed into it. So a swipe back up is only made when something is known to be above.
+        if (!forward && countAbove(n, r.top, new int[] {0}) < 3) return false;
         String before = signature(n);
         int from = r.top + Math.round(r.height() * (forward ? 0.72f : 0.28f));
         int to = r.top + Math.round(r.height() * (forward ? 0.28f : 0.72f));

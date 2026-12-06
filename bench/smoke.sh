@@ -122,6 +122,11 @@ check "web text carries its links inline" "$web" 'text ".*\{@e[0-9]+ capital\}'
 check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5000)" 'Capital city'
 check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
 check "web page scrolls" "$(p scroll down)" 'Did scroll'
+# Scrolling up at the top must not drag the page down, which reloads it ("pull to refresh").
+p scroll up > /dev/null
+page_ref=$(p observe | ref ' web ')
+p scroll up > /dev/null; p scroll up > /dev/null
+check "scrolling up at the top does not reload the page" "$(p observe | ref ' web ')" "^${page_ref}\$"
 
 # A page of our own, served from this computer: typing into a web form, a web button, and the owner's limits
 # (a payment button and a password field must be refused, by element and by coordinates).

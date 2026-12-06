@@ -671,7 +671,11 @@ func Format(s *Snapshot, o Options) string {
 		if w.Type == "keyboard" {
 			continue
 		}
-		out = append(out, Lines(w.Nodes, o.Coords)...)
+		nodes, above, below := PageWindow(w.Nodes, WebBudget, false)
+		out = append(out, Lines(nodes, o.Coords)...)
+		if note := windowNote(above, below); note != "" {
+			out = append(out, note)
+		}
 	}
 	if len(out) == 0 {
 		return "(nothing on this screen)"
@@ -680,6 +684,101 @@ func Format(s *Snapshot, o Options) string {
 		out = append(out, webControlsNote)
 	}
 	return strings.Join(out, "\n")
+}
+
+// WebBudget is about how many characters of a web page one read lists. A search result page of a portal runs to
+// 30,000 characters, most of it far below what is on screen.
+const WebBudget = 12000
+
+// PageWindow cuts a long web page down to what one read should list: from what is in view onwards, up to budget
+// characters. Elements of the page above the view and beyond the budget are left out and counted. A page within
+// the budget is returned whole, unless always is set (for reading on after a scroll, when what is above has
+// been read already). Elements that are not part of a web page are always kept.
+//
+// A web page lists elements outside the view with their bounds squeezed flat against the edge they left by,
+// which is how above and below are told apart.
+func PageWindow(nodes []Node, budget int, always bool) (kept []Node, above, below int) {
+	MarkWeb(nodes)
+	size := 0
+	for _, n := range nodes {
+		if n.Web {
+			size += len(labelOf(n)) + 6
+		}
+	}
+	if size <= budget && !always {
+		return nodes, 0, 0
+	}
+	return windowAt(nodes, viewTop(nodes), budget)
+}
+
+// PageWindowOf is PageWindow for some of a screen's elements (those not listed yet after a scroll): where the view
+// starts is taken from the whole screen, and what is above it is always left out.
+func PageWindowOf(whole, part []Node, budget int) (kept []Node, above, below int) {
+	MarkWeb(whole)
+	return windowAt(part, viewTop(whole), budget)
+}
+
+// viewTop is the top edge of a web page's view: the web view's own top, or else the highest element of the page.
+func viewTop(nodes []Node) int {
+	top := 1 << 30
+	for _, n := range nodes {
+		if !n.Web && role(n.Role) == "web" {
+			return n.Y - n.H/2
+		}
+		if n.Web && n.Y-n.H/2 < top {
+			top = n.Y - n.H/2
+		}
+	}
+	return top
+}
+
+func windowAt(nodes []Node, top, budget int) (kept []Node, above, below int) {
+	used := 0
+	for _, n := range nodes {
+		switch {
+		case !n.Web:
+			kept = append(kept, n)
+		case n.H <= 0 && n.W > 0 && n.Y <= top+1:
+			// Flat but as wide as it was: scrolled out through the top. Hidden helpers of a page have no width.
+			above++
+		case used > budget && !n.Break:
+			// Past the budget, go on to the end of the block that is being listed.
+			if below > 0 {
+				below++
+			} else {
+				kept = append(kept, n)
+			}
+		case used > budget:
+			below++
+		default:
+			used += len(labelOf(n)) + 6
+			kept = append(kept, n)
+		}
+	}
+	return kept, above, below
+}
+
+// windowNote says what PageWindow left out, so the agent knows the page goes on and how to read it.
+func windowNote(above, below int) string {
+	switch {
+	case above > 0 && below > 0:
+		return fmt.Sprintf("(This page is listed from what is in view: %d elements above it and %d further down are left out. Scroll, or observe with more, to read on.)", above, below)
+	case below > 0:
+		return fmt.Sprintf("(The page goes on: %d elements further down are left out. Scroll down, or observe with more, to read on.)", below)
+	case above > 0:
+		return fmt.Sprintf("(This page is listed from what is in view: %d elements above it are left out. Scroll up to read them.)", above)
+	}
+	return ""
+}
+
+// Windowed reports whether a read of the snapshot leaves part of a web page out.
+func Windowed(s *Snapshot) bool {
+	for _, w := range visibleWindows(s) {
+		if _, above, below := PageWindow(w.Nodes, WebBudget, false); above+below > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // webControlsNote is added when a web page has checkboxes or radio buttons. Chrome reports neither their state

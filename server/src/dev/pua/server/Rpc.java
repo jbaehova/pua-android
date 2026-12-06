@@ -30,6 +30,9 @@ final class Rpc {
     private static final int MAX_FIND_SCROLLS = 12;
     private static final long SETTLE_TIMEOUT_MS = 3000;
     // Chrome hands over what changed on a page in batches, a few hundred milliseconds after the fact.
+    private static final java.util.Set<String> BROWSERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.microsoft.emmx",
+            "com.brave.browser", "com.naver.whale", "com.opera.browser", "com.duckduckgo.mobile.android"));
     private static final long WEB_QUIET_MS = 450;
     private static final long WEB_FIRST_EVENT_MS = 600;
     private static final long OPEN_TIMEOUT_MS = 6000;
@@ -291,7 +294,7 @@ final class Rpc {
                     if (d != 0 && displays.displayOfPackage(pkg) == 0) r.put("openedOnMain", true);
                 } else if (link.startsWith("http://") || link.startsWith("https://")) {
                     // A browser's window is there before its page is: wait for the page, so the answer has it.
-                    automation.waitForWebContent(d, 4000);
+                    automation.waitForWebContent(d, 4000, BROWSERS.contains(pkg));
                     done.web = true;
                 } else if (link.contains("://")) {
                     done.loading = true;

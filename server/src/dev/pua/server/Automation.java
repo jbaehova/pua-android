@@ -136,7 +136,7 @@ final class Automation {
      * view first, and a read at that moment comes back with nothing. Returns soon when no web view is there (the
      * link went to an app), and at the latest after timeoutMs.
      */
-    void waitForWebContent(int display, long timeoutMs) {
+    void waitForWebContent(int display, long timeoutMs, boolean browser) {
         long start = SystemClock.uptimeMillis();
         while (true) {
             long elapsed = SystemClock.uptimeMillis() - start;
@@ -151,7 +151,9 @@ final class Automation {
                     if (root != null) state = Math.max(state, webState(root, new int[] {0}, false));
                 }
             }
-            if (state == 2 || (state == 0 && elapsed >= 600)) return;
+            // A browser will show a web view even if none is there yet (a cold start takes a second or two). Any
+            // other app may have opened the link without one.
+            if (state == 2 || (state == 0 && !browser && elapsed >= 600)) return;
             SystemClock.sleep(120);
         }
     }
