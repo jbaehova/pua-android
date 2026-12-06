@@ -210,6 +210,12 @@ final class Rpc {
     /** Performs one action without reading the screen afterwards. */
     private Done perform(String method, JSONObject p) throws Exception {
         pointsFromRefs(method, p);
+        boolean touch = "tap".equals(method) || "double_tap".equals(method) || "pinch".equals(method) || "swipe".equals(method);
+        if (touch && Displays.keyguardLocked()) {
+            // Android drops injected touches while the phone is locked. Saying so beats a gesture that silently
+            // does nothing.
+            throw new RpcError("phone_locked", "the phone is locked, and a locked phone takes no touches. Act on elements by ref or label instead (act), or ask the owner to unlock the phone");
+        }
         switch (method) {
             case "act":
                 return act(p);
