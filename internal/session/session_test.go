@@ -51,6 +51,13 @@ func newSession(t *testing.T, answers map[string]string) (*Session, *fake) {
 			if !ok {
 				answer = `{}`
 			}
+			// An answer that starts with "error:" is sent as an error: "error:CODE:MESSAGE".
+			if rest, isErr := strings.CutPrefix(answer, "error:"); isErr {
+				code, msg, _ := strings.Cut(rest, ":")
+				b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
+				server.Write([]byte(`{"id":` + jsonInt(req.ID) + `,"error":` + string(b) + "}\n"))
+				continue
+			}
 			server.Write([]byte(`{"id":` + jsonInt(req.ID) + `,"result":` + answer + "}\n"))
 		}
 	}()
@@ -294,6 +301,28 @@ func TestScrollWithoutATargetScrollsTheScreen(t *testing.T) {
 	}
 	if _, err := s.Act(Target{}, "tap", "", ""); err == nil {
 		t.Error("a tap without a target was accepted")
+	}
+}
+
+func TestAStaleRefComesWithTheScreenAsItIsNow(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"act":     "error:stale_ref:@e9 is no longer on screen",
+		"observe": `{"windows":[` + window(nodeSave) + `]}`,
+	})
+	_, err := s.Act(Target{Ref: "@e9"}, "tap", "", "")
+	if err == nil {
+		t.Fatal("a stale ref was accepted")
+	}
+	mustContain(t, err.Error(), "@e9 is no longer on screen. The screen now:", `@e1 button "Save"`)
+
+	// Other errors stay as they are: the screen would not help with them.
+	s2, f2 := newSession(t, map[string]string{"act": "error:needs_owner:this looks like a payment"})
+	_, err = s2.Act(Target{Ref: "@e9"}, "tap", "", "")
+	if err == nil || strings.Contains(err.Error(), "The screen now") {
+		t.Errorf("err = %v", err)
+	}
+	if f2.last("observe") != nil {
+		t.Error("the screen was read for an error it does not help with")
 	}
 }
 

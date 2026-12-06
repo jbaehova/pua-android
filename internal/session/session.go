@@ -366,7 +366,7 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	}
 	var r settled
 	if err := s.Phone.CallInto("act", params, 60*time.Second, &r); err != nil {
-		return Result{}, err
+		return Result{}, s.withScreen(err, display)
 	}
 	what := action
 	if action == "type" || action == "set_text" {
@@ -391,6 +391,21 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 		preface += " " + setTextWarning
 	}
 	return s.changed(&r, preface, false), nil
+}
+
+// withScreen adds the screen as it is now to an error that means the agent's picture of it is out of date: a
+// ref that is gone, or a label that is not there. The agent would read the screen next anyway, and this saves
+// it the call.
+func (s *Session) withScreen(err error, display string) error {
+	var pe *phone.Error
+	if !errors.As(err, &pe) || (pe.Code != "stale_ref" && pe.Code != "unknown_ref" && pe.Code != "label_not_found") {
+		return err
+	}
+	now, readErr := s.Observe(display, false)
+	if readErr != nil {
+		return err
+	}
+	return &phone.Error{Code: pe.Code, Message: pe.Message + ". The screen now:\n" + now.Text, Hint: pe.Hint}
 }
 
 // setTextWarning tells the agent that text went in through the last-resort method. Pasting is the reliable way,
