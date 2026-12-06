@@ -191,6 +191,7 @@ final class Displays {
                 moveToMain(task[0], true);
                 borrowed.remove(task[0]);
                 handedOff.put(pkg, task[0]);
+                Automation.movedToOwner.add(pkg);
                 return pkg;
             }
         }
@@ -584,6 +585,7 @@ final class Displays {
         }
         // An app that was handed to the owner comes back as the same task, with whatever the owner did in it.
         Integer handed = pkg == null ? null : handedOff.remove(pkg);
+        if (pkg != null) Automation.movedToOwner.remove(pkg);
         if (handed != null && display != 0 && display == agentId()) {
             for (int[] t : rootTasks()) {
                 if (t[0] == handed && t[1] == 0) {

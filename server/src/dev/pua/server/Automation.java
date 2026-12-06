@@ -48,6 +48,9 @@ final class Automation {
     private final Map<Integer, Entry> entryByRef = new HashMap<>();
     private int nextRef = 1;
 
+    /** Packages whose task was handed to the owner's screen. */
+    static final java.util.Set<String> movedToOwner = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private static Method sourceNodeId;
     private static Method clearCache;
 
@@ -231,6 +234,11 @@ final class Automation {
                         .put("focused", w.isFocused())
                         .put("active", w.isActive());
                 JSONArray nodes = new JSONArray();
+                if (displayId != 0 && movedToOwner.contains(pkg)) {
+                    // Handed to the owner. The accessibility window list keeps naming the old display for a
+                    // moved task, so leave it out of the agent screen until the agent opens the app again.
+                    continue;
+                }
                 if (Policy.isBlocked(pkg)) {
                     // Banking, payment and password apps: the agent learns that the app is there, nothing more.
                     win.put("blocked", true);
