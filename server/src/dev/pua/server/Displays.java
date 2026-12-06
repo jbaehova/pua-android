@@ -424,6 +424,102 @@ final class Displays {
         return ri.activityInfo.packageName + "/" + ri.activityInfo.name;
     }
 
+    private static final String[] DAY_NAMES = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
+
+    /**
+     * Shortcuts that fill in an app's form through a standard Android intent, so the agent does not have to walk
+     * through it: alarm:07:30?days=mon,tue&label=x, timer:180 (seconds, or 3m), and
+     * event:?title=x&start=2026-12-06T15:00&end=2026-12-06T16:00&location=y (local time).
+     * Returns the package that handles it followed by the "am start" arguments, or null for other targets.
+     */
+    private List<String> shortcut(String target) throws Exception {
+        String t = target.trim();
+        String lower = t.toLowerCase(Locale.ROOT);
+        String kind = lower.startsWith("alarm:") ? "alarm" : lower.startsWith("timer:") ? "timer" : lower.startsWith("event:") ? "event" : null;
+        if (kind == null) return null;
+        String rest = t.substring(kind.length() + 1);
+        String head = rest;
+        java.util.Map<String, String> q = new java.util.HashMap<>();
+        int qm = rest.indexOf('?');
+        if (qm >= 0) {
+            head = rest.substring(0, qm);
+            for (String pair : rest.substring(qm + 1).split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) continue;
+                String value = pair.substring(eq + 1);
+                try {
+                    value = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
+                } catch (Exception ignored) {
+                }
+                q.put(pair.substring(0, eq).trim().toLowerCase(Locale.ROOT), value);
+            }
+        }
+        List<String> a = new ArrayList<>();
+        if (kind.equals("timer")) {
+            Matcher m = Pattern.compile("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s?)?$").matcher(head.trim().toLowerCase(Locale.ROOT));
+            int seconds = 0;
+            if (m.matches()) {
+                if (m.group(1) != null) seconds += Integer.parseInt(m.group(1)) * 3600;
+                if (m.group(2) != null) seconds += Integer.parseInt(m.group(2)) * 60;
+                if (m.group(3) != null) seconds += Integer.parseInt(m.group(3));
+            }
+            if (seconds <= 0) throw new RpcError("bad_shortcut", "write a timer as timer:180 (seconds) or timer:3m");
+            a.add(packageOf("clock"));
+            a.addAll(java.util.Arrays.asList("-a", "android.intent.action.SET_TIMER",
+                    "--ei", "android.intent.extra.alarm.LENGTH", String.valueOf(seconds),
+                    "--ez", "android.intent.extra.alarm.SKIP_UI", "false"));
+            if (q.containsKey("label")) a.addAll(java.util.Arrays.asList("--es", "android.intent.extra.alarm.MESSAGE", q.get("label")));
+            return a;
+        }
+        if (kind.equals("alarm")) {
+            Matcher m = Pattern.compile("^(\\d{1,2}):(\\d{2})$").matcher(head.trim());
+            if (!m.matches() || Integer.parseInt(m.group(1)) > 23 || Integer.parseInt(m.group(2)) > 59) {
+                throw new RpcError("bad_shortcut", "write an alarm as alarm:07:30, with ?days=mon,tue,wed or weekdays, weekend, daily");
+            }
+            a.add(packageOf("clock"));
+            a.addAll(java.util.Arrays.asList("-a", "android.intent.action.SET_ALARM",
+                    "--ei", "android.intent.extra.alarm.HOUR", String.valueOf(Integer.parseInt(m.group(1))),
+                    "--ei", "android.intent.extra.alarm.MINUTES", String.valueOf(Integer.parseInt(m.group(2))),
+                    "--ez", "android.intent.extra.alarm.SKIP_UI", "false"));
+            String days = q.containsKey("days") ? q.get("days").toLowerCase(Locale.ROOT) : "";
+            days = days.replace("weekdays", "mon,tue,wed,thu,fri").replace("weekend", "sat,sun")
+                    .replace("everyday", "daily").replace("daily", "sun,mon,tue,wed,thu,fri,sat");
+            List<String> numbers = new ArrayList<>();
+            for (String d : days.split("[,\\s]+")) {
+                for (int i = 0; i < DAY_NAMES.length; i++) {
+                    if (d.startsWith(DAY_NAMES[i]) && !numbers.contains(String.valueOf(i + 1))) numbers.add(String.valueOf(i + 1));
+                }
+            }
+            if (!days.isEmpty() && numbers.isEmpty()) throw new RpcError("bad_shortcut", "days must be names such as mon,tue or weekdays, weekend, daily");
+            if (!numbers.isEmpty()) a.addAll(java.util.Arrays.asList("--eial", "android.intent.extra.alarm.DAYS", String.join(",", numbers)));
+            if (q.containsKey("label")) a.addAll(java.util.Arrays.asList("--es", "android.intent.extra.alarm.MESSAGE", q.get("label")));
+            return a;
+        }
+        // event
+        if (!q.containsKey("start")) throw new RpcError("bad_shortcut", "write an event as event:?title=x&start=2026-12-06T15:00&end=2026-12-06T16:00&location=y");
+        long begin;
+        long end;
+        try {
+            java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+            begin = java.time.LocalDateTime.parse(q.get("start")).atZone(zone).toInstant().toEpochMilli();
+            end = q.containsKey("end") ? java.time.LocalDateTime.parse(q.get("end")).atZone(zone).toInstant().toEpochMilli() : begin + 3_600_000L;
+        } catch (Exception e) {
+            throw new RpcError("bad_shortcut", "start and end must look like 2026-12-06T15:00, in the phone's local time");
+        }
+        String calendar = packageOf("calendar");
+        a.add(calendar);
+        a.addAll(java.util.Arrays.asList("-p", calendar, "-a", "android.intent.action.INSERT", "-d", "content://com.android.calendar/events",
+                "--el", "beginTime", String.valueOf(begin), "--el", "endTime", String.valueOf(end)));
+        if (q.containsKey("title")) a.addAll(java.util.Arrays.asList("--es", "title", q.get("title")));
+        if (q.containsKey("location")) a.addAll(java.util.Arrays.asList("--es", "eventLocation", q.get("location")));
+        return a;
+    }
+
+    private String packageOf(String app) throws Exception {
+        String component = resolve(app);
+        return component.substring(0, component.indexOf('/'));
+    }
+
     /** Starts an app or URL on a display. Returns details the agent may need, such as a borrowed task. */
     JSONObject open(String target, int display) throws Exception {
         JSONObject result = new JSONObject();
@@ -437,7 +533,13 @@ final class Displays {
         if (target.trim().toLowerCase(Locale.ROOT).startsWith("settings:") && settings == null) {
             throw new RpcError("unknown_settings_page", "unknown settings page. Known pages: " + settingsPages());
         }
-        if (settings != null) {
+        List<String> shortcut = shortcut(target);
+        if (shortcut != null) {
+            pkg = shortcut.remove(0);
+            cmd.addAll(shortcut);
+            if (Policy.isBlocked(pkg)) throw new RpcError("blocked_app", pkg + " is blocked for agents");
+            result.put("package", pkg).put("shortcut", true);
+        } else if (settings != null) {
             cmd.add("-a");
             cmd.add(settings);
             pkg = "com.android.settings";
@@ -458,7 +560,7 @@ final class Displays {
             result.put("component", component).put("package", pkg);
         }
         Set<Integer> before = new HashSet<>();
-        if (display != 0 && pkg != null) {
+        if (display != 0 && pkg != null && shortcut == null) {
             for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
             // Ask for a separate task, so the owner's own task of this app stays on their screen.
             cmd.add("-f");

@@ -211,8 +211,9 @@ func tools() []tool {
 			name: "open",
 			description: "Start an app by name or package, open a URL, or open a settings page directly: settings:display, wifi, " +
 				"bluetooth, sound, notifications, battery, apps, location, date, language, accessibility, security, storage. " +
-				"Returns the new screen.",
-			schema: objectSchema(`"app":{"type":"string","description":"App name, package, URL or settings:PAGE"},`+displayProp, "app"),
+				"Shortcuts fill in a form for you: alarm:07:30?days=weekdays&label=x (days: mon,tue.., weekdays, weekend, daily), " +
+				"timer:3m, event:?title=x&start=2026-12-06T15:00&end=2026-12-06T16:00&location=y (then tap Save). Returns the new screen.",
+			schema: objectSchema(`"app":{"type":"string","description":"App name, package, URL, settings:PAGE or a shortcut"},`+displayProp, "app"),
 			call:   callOpen,
 		},
 		{

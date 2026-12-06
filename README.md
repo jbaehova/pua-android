@@ -106,6 +106,7 @@ pua-android open Calculator        # starts on the hidden agent screen
 pua-android tap @e8                # by ref from the last screen
 pua-android tap Save               # or by visible text
 pua-android tap "About phone" --scroll   # scrolls down to find it
+pua-android open "alarm:07:30?days=weekdays"   # shortcuts: alarm, timer:3m, event:?title=..&start=..
 pua-android type @e12 "장보기 목록"
 pua-android observe --main         # what you see on your own screen
 pua-android stop                   # release the agent screen now
@@ -119,7 +120,7 @@ Nine tools, with short definitions, so they cost little context in every model c
 | Tool | What it does |
 | --- | --- |
 | `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot. With `more`, it also scrolls down and reads several screens in one call |
-| `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display` |
+| `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display`. Shortcuts set an alarm (`alarm:07:30?days=weekdays`), start a timer (`timer:3m`) or open a filled-in calendar event (`event:?title=..&start=2026-12-06T15:00`) in one step |
 | `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet |
 | `press` | Press a key such as back or enter |
 | `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
@@ -171,12 +172,12 @@ Six everyday tasks in system apps (alarm, timer, dark mode, a note with Korean t
 
 | Six tasks, total | mobile-mcp 1.0.21 | agent-device 0.21.46 | pua-android |
 | --- | --- | --- | --- |
-| Wall time | 230 s | 224 s | 114 to 119 s |
-| Model calls | 58 | 83 | 42 to 43 |
-| Input tokens | 1.82M | 5.07M | 0.41M to 0.42M |
+| Wall time | 230 s | 224 s | 73 to 80 s |
+| Model calls | 58 | 83 | 24 to 26 |
+| Input tokens | 1.82M | 5.07M | 0.21M to 0.23M |
 | Runs that took over the owner's screen | 6 of 6 | 6 of 6 | 0 of 18 |
 
-Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17), with Claude Code in headless mode on Opus at high effort as the agent and the same six tasks for every tool. The other tools (mobile-mcp 1.0.21, agent-device 0.21.46) were run once per task. pua-android v0.1.0 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. Tasks, harness and run summaries are in [`bench/`](bench/).
+Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17), with Claude Code in headless mode on Opus at high effort as the agent and the same six tasks for every tool. The other tools (mobile-mcp 1.0.21, agent-device 0.21.46) were run once per task. pua-android v0.1.4 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. In the second round the alarm task started with the first round's alarm still on the phone, which cost it three extra calls. Much of the gap comes from doing less per task: actions answer with only what changed, several steps go in one call, and alarms, timers and calendar events open already filled in. Tasks, harness and run summaries are in [`bench/`](bench/).
 
 These are small samples on one phone. Run the harness on yours and open an issue with what you see.
 

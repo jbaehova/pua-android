@@ -37,7 +37,10 @@ done
 
 # Clock: delete the 07:30 weekday alarm. The selection bar only appears after the checkbox is toggled.
 for round in 1 2 3; do
-  a=$(p open Clock | ref 'group "07:30 , Every Monday')
+  # Clock opens on the tab that was used last, so go to the alarm list first.
+  p open Clock > /dev/null
+  p tap Alarm > /dev/null 2>&1 || true
+  a=$(p observe | ref 'group "07:30 , Every Monday')
   [[ -z "$a" ]] && break
   p long-press "$a" > /dev/null
   cb=$(p observe | ref 'checkbox "07:30')
