@@ -87,16 +87,25 @@ first=$(grep -oE 'group "[^"|]+ \| [^"]*(behind|ahead|Local time zone)' <<< "$li
 if [[ -n "$first" ]]; then
   out=$(p long-press "$first")
   check "long press opens the selection with its Delete bar" "$out" 'button "Delete"'
-  handles=$(p observe --coords | grep -E 'drag to reorder' | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
-  a=$(sed -n 1p <<< "$handles"); b=$(sed -n 2p <<< "$handles")
-  if [[ -n "$a" && -n "$b" ]]; then
-    order() { p observe | grep -oE 'button "[^,"]+, Double tap and hold' | cut -d'"' -f2 | cut -d, -f1 | head -2 | tr '\n' '>'; }
+  # The rows can differ in height, so the handles are looked up again before every drag.
+  handles() { p observe --coords | grep -E 'drag to reorder' | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()'; }
+  order() { p observe | grep -oE 'button "[^,"]+, Double tap and hold' | cut -d'"' -f2 | cut -d, -f1 | head -2 | tr '\n' '>'; }
+  second_above_first() {
+    local h a b
+    h=$(handles); a=$(sed -n 1p <<< "$h"); b=$(sed -n 2p <<< "$h")
+    [[ -n "$a" && -n "$b" ]] || return 1
+    p drag "${b%,*}" "${b#*,}" "${a%,*}" "$(( ${a#*,} - 100 ))" > /dev/null
+  }
+  if [[ $(handles | wc -l) -ge 2 ]]; then
     before=$(order)
-    p drag "${b%,*}" "${b#*,}" "${a%,*}" "$(( ${a#*,} - 100 ))" > /dev/null
-    after=$(order)
-    check "drag moves a row" "$after" "^${before#*>}${before%%>*}>\$"
-    p drag "${b%,*}" "${b#*,}" "${a%,*}" "$(( ${a#*,} - 100 ))" > /dev/null
-    check "second drag puts it back" "$(order)" "^${before}\$"
+    second_above_first
+    check "drag moves a row" "$(order)" "^${before#*>}${before%%>*}>\$"
+    # Put the owner's order back, and make sure of it: try again if a drag did not take.
+    for attempt in 1 2 3; do
+      [[ "$(order)" == "$before" ]] && break
+      second_above_first
+    done
+    check "the order is back as it was" "$(order)" "^${before}\$"
   else
     echo "skip  drag (fewer than two cities in the world clock)"
   fi

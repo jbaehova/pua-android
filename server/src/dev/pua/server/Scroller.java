@@ -42,7 +42,7 @@ final class Scroller {
         int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
         String before = signature(n);
         String words = words(n);
-        boolean nudged = n.performAction(action) && changed(n, before, 500);
+        boolean nudged = n.performAction(action) && changed(n, before, moveTimeout(n));
         if (nudged && !words(n).equals(words)) return true;
         // The element took the action and stayed where it was, or moved a little and showed nothing new, as outer
         // containers do. What scrolls may be inside it: try those, larger ones first, but leave number pickers
@@ -56,30 +56,15 @@ final class Scroller {
         inside.sort((x, y) -> Long.compare(area(y), area(x)));
         for (AccessibilityNodeInfo c : inside) {
             String was = signature(n);
-            if (c.performAction(action) && changed(n, was, 500)) return true;
+            if (c.performAction(action) && changed(n, was, moveTimeout(n))) return true;
         }
         if (nudged) return true;
         return swipeScroll(n, forward, a.displayOf(ref));
     }
 
-    /**
-     * How many elements a web page has above its view (counted up to three): it lists them squeezed flat against
-     * the top edge. Other content does not say, and counts as being at its top.
-     */
-    private static int countAbove(AccessibilityNodeInfo n, int top, int[] seen) {
-        int count = 0;
-        for (int i = 0; i < n.getChildCount() && count < 3; i++) {
-            if (seen[0]++ > 3000) return count;
-            AccessibilityNodeInfo c = n.getChild(i);
-            if (c == null) continue;
-            Rect r = new Rect();
-            c.getBoundsInScreen(r);
-            // Flat but as wide as it was: scrolled out through the top. (Hidden helpers of a page have no width
-            // either, and sit in the top left corner whatever the scroll position.)
-            if (webRole(c) != null && r.height() <= 0 && r.width() > 0 && r.bottom <= top + 1) count++;
-            count += countAbove(c, top, seen);
-        }
-        return count;
+    /** How long to wait for a scroll to show. A web page reports where its elements are a few hundred milliseconds late. */
+    private static long moveTimeout(AccessibilityNodeInfo n) {
+        return webRole(n) != null || "WebView".equals(role(n)) ? 1200 : 500;
     }
 
     private static boolean isPicker(AccessibilityNodeInfo n) {
@@ -97,7 +82,11 @@ final class Scroller {
         if (r.isEmpty()) return false;
         // Dragging down on content that is already at its top is "pull to refresh": it reloads a web page and
         // whatever was typed into it. So a swipe back up is only made when something is known to be above.
-        if (!forward && countAbove(n, r.top, new int[] {0}) < 3) return false;
+        // Dragging down on content that is already at its top is "pull to refresh": it reloads a web page and
+        // whatever was typed into it, and a drag that reaches the top on its way can set it off too. Where the
+        // top is cannot be known for sure (a web page reports positions late), so there is no swipe back up.
+        // Content that takes scroll actions does not need one, and an agent can still swipe by its own choice.
+        if (!forward) return false;
         String before = signature(n);
         int from = r.top + Math.round(r.height() * (forward ? 0.72f : 0.28f));
         int to = r.top + Math.round(r.height() * (forward ? 0.28f : 0.72f));
@@ -157,7 +146,7 @@ final class Scroller {
             String before = signature(n);
             String words = words(n);
             if (!n.performAction(action)) continue;
-            if (!changed(n, before, 500)) continue;
+            if (!changed(n, before, moveTimeout(n))) continue;
             if (!words(n).equals(words)) return true;
             nudged = true;
         }
