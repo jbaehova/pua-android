@@ -38,6 +38,7 @@ p tap C > /dev/null
 
 # Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
+check "a label that several elements contain is not guessed" "$(p tap mode)" 'elements contain it: "Dark mode schedule", "Screen mode"'
 check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
 check "back" "$(p key back)" 'agent screen: Display'
 check "several screens in one read" "$(p observe --more 1)" 'scrolled down \(1\).*|back where it started'

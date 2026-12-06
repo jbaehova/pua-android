@@ -357,6 +357,8 @@ final class Automation {
             JSONObject screen = observe(display);
             int best = -1;
             int bestScore = 0;
+            // Labels that only contain the wanted words, for telling a single near match from a guess among several.
+            java.util.Set<String> near = new java.util.LinkedHashSet<>();
             JSONArray windows = screen.getJSONArray("windows");
             for (int i = 0; i < windows.length(); i++) {
                 JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
@@ -369,7 +371,10 @@ final class Automation {
                         // An exact match always beats a partial one: "Search" must not pick "Voice search".
                         if (v.equals(wanted)) score = Math.max(score, 30);
                         else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
-                        else if (v.toLowerCase().contains(wanted.toLowerCase())) score = Math.max(score, 10);
+                        else if (v.toLowerCase().contains(wanted.toLowerCase())) {
+                            score = Math.max(score, 10);
+                            near.add(v.length() > 60 ? v.substring(0, 60) + "…" : v);
+                        }
                     }
                     if (score == 0) continue;
                     String flags = n.optString("flags", "");
@@ -379,6 +384,18 @@ final class Automation {
                         best = n.getInt("ref");
                     }
                 }
+            }
+            if (best >= 0 && bestScore < 20 && near.size() > 1) {
+                // Nothing is called exactly that, and several things contain it: "Delete" must not end up on
+                // "Delete all". Naming them lets the agent pick one.
+                StringBuilder names = new StringBuilder();
+                int shown = 0;
+                for (String v : near) {
+                    if (shown++ == 5) break;
+                    names.append(names.length() == 0 ? "" : ", ").append('"').append(v).append('"');
+                }
+                throw new RpcError("label_ambiguous", "nothing is labeled exactly \"" + label + "\", and " + near.size()
+                        + " elements contain it: " + names + ". Use the full label or a ref");
             }
             if (best >= 0) return best;
             if (SystemClock.uptimeMillis() - start >= timeoutMs) {
