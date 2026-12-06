@@ -98,6 +98,16 @@ else
   echo "skip  long press and drag (no city in the world clock)"
 fi
 
+# The alarm editor: scrolling must reach what is below, and must never turn the time pickers on the way.
+p tap Alarm > /dev/null
+editor=$(p tap 'Add alarm')
+time_before=$(grep -oE 'input "[0-9]+, (Hour|Minute)"' <<< "$editor" | tr '\n' ' ')
+outer=$(ref 'scroll #nestedscrollview' <<< "$editor")
+check "scrolling a container reaches what is inside it" "$(p scroll down "$outer")" 'Snooze'
+p scroll down > /dev/null; p scroll down > /dev/null; p scroll up > /dev/null
+check "scrolling leaves the time pickers alone" "$(p observe | grep -oE 'input "[0-9]+, (Hour|Minute)"' | tr '\n' ' ')" "^${time_before}\$"
+p tap Cancel > /dev/null
+
 # Web: text joined into lines, a link followed by touch, back, scrolling.
 web=$(p open 'https://en.wikipedia.org/wiki/Seoul')
 check "web headings are named" "$web" 'heading "Seoul"'
