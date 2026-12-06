@@ -454,9 +454,11 @@ final class Rpc {
         } catch (RpcError e) {
             if (!scroll || !"label_not_found".equals(e.code)) throw e;
         }
+        int scrolled = 0;
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
             long since = automation.events.now();
             boolean moved = automation.scroller.scrollScreen(d, true);
+            if (moved) scrolled++;
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
             try {
                 return automation.findByLabel(d, label, 300);
@@ -465,7 +467,18 @@ final class Rpc {
             }
             if (!moved) break;
         }
-        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, also after scrolling down to the end");
+        // Not there. A search must not leave the screen somewhere else: go back up as far as it went down.
+        for (int i = 0; i < scrolled; i++) {
+            long since = automation.events.now();
+            try {
+                if (!automation.scroller.scrollScreen(d, false)) break;
+            } catch (RpcError e) {
+                break;
+            }
+            automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+        }
+        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, also after scrolling down "
+                + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started");
     }
 
     private Done key(JSONObject p) throws Exception {

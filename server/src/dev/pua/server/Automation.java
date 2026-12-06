@@ -419,7 +419,11 @@ final class Automation {
      * Exact matches win over partial ones, and elements that take actions win over plain text.
      */
     int findByLabel(int display, String label, long timeoutMs) throws Exception {
-        String wanted = label.trim();
+        // Agents copy labels from what a read showed them: with runs of spaces and line breaks made one space, and
+        // long ones cut off with "…". Compare the same way, and take a cut-off label as the start of one.
+        String wanted = squash(label);
+        boolean cut = wanted.endsWith("…");
+        if (cut) wanted = wanted.substring(0, wanted.length() - 1).trim();
         long start = SystemClock.uptimeMillis();
         while (true) {
             JSONObject screen = observe(display);
@@ -434,10 +438,11 @@ final class Automation {
                     JSONObject n = nodes.getJSONObject(j);
                     int score = 0;
                     for (String key : new String[] {"text", "desc", "hint"}) {
-                        String v = n.optString(key, "").trim();
+                        String v = squash(n.optString(key, ""));
                         if (v.isEmpty()) continue;
                         // An exact match always beats a partial one: "Search" must not pick "Voice search".
                         if (v.equals(wanted)) score = Math.max(score, 30);
+                        else if (cut && wanted.length() >= 20 && v.startsWith(wanted)) score = Math.max(score, 25);
                         else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
                         else if (v.toLowerCase().contains(wanted.toLowerCase())) {
                             score = Math.max(score, 10);
@@ -471,6 +476,11 @@ final class Automation {
             }
             events.settle(display, events.now(), 150, 300, 600);
         }
+    }
+
+    /** Text with every run of whitespace (also no-break and thin spaces) made one space, and trimmed. */
+    private static String squash(String s) {
+        return s.replaceAll("[\\s\\u00a0\\u2000-\\u200b\\u202f\\u3000\\ufeff]+", " ").trim();
     }
 
     // ------------------------------------------------------------------ actions on refs

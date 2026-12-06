@@ -333,6 +333,60 @@
       "private": true,
       "prompt": "In Google Calendar, look at this week and report how many events it shows and on which days. Do not open, change or create anything.",
       "check": "A count of events per day for the current week. The answer is not stored."
+    },
+    {
+      "id": "T57-dnd",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find Do not disturb and report whether it is on right now and whether any schedule is set for it. Do not change anything.",
+      "check": "The Do not disturb state and its schedules, read from Settings."
+    },
+    {
+      "id": "T58-calc-history",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app, work out 12 × 12 and then 7 + 8. Open the history and report the two entries it shows for them. Do not clear the history.",
+      "check": "144 and 15 with their expressions, read from the history panel. History not cleared."
+    },
+    {
+      "id": "T59-keep-pin-color",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"고정 테스트\". Pin it and give it a background colour of your choice. Confirm in the notes list that it is pinned, report the colour you chose, then delete the note.",
+      "check": "A pinned, coloured note was made and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T60-play-compare",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, compare Signal Private Messenger and Telegram: report each app's star rating and download count, and say which has the higher rating. Do not install anything.",
+      "check": "Ratings and downloads for both apps and which is higher. Nothing installed."
+    },
+    {
+      "id": "T61-wiki-hops",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul. Follow its link to the Han River article, and from there follow a link to the Yellow Sea article. Report the surface area of the Yellow Sea that the article gives.",
+      "check": "About 380,000 km², reached by two link taps from the Seoul article."
+    },
+    {
+      "id": "T62-find-in-page",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Busan and use Chrome's \"Find in page\" to search for the word \"port\". Report how many matches Chrome counts.",
+      "check": "The match count shown by Find in page (a number such as 1/57)."
+    },
+    {
+      "id": "T63-coupang-detail",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"USB-C 케이블\", open the first result that is not an ad, and report its name, price, star rating, number of reviews and the delivery date it promises. Do not add it to the cart or buy it.",
+      "check": "Details of one product from its own page. Nothing in the cart."
+    },
+    {
+      "id": "T64-tz-converter",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app's world clock, open the time zone converter and find out what time it is in San Francisco when it is 09:00 in Seoul. Report it. Do not add or remove any city.",
+      "check": "16:00 the previous day in San Francisco for 09:00 in Seoul. World clock list unchanged."
+    },
+    {
+      "id": "T65-search-toggle",
+      "app": "com.android.settings",
+      "prompt": "In Settings, use the search to find \"Dark mode\". From what the search gives you, turn dark mode on, confirm that it is on, then turn it off again.",
+      "check": "Dark mode ends off."
     }
   ]
 }
