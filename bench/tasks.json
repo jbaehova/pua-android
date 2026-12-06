@@ -97,6 +97,72 @@
       "app": "com.nhn.android.nmap",
       "prompt": "In Naver Map, search for 서울역 and show it on the map. Zoom the map in once with a pinch gesture, then tap a subway station icon drawn on the map near 서울역 (another station than 서울역 if you can see one) and report the name Naver Map shows after the tap. If the app asks for location access, deny it.",
       "check": "A pinch was used, a station icon on the map was tapped by coordinates, and the station name shown is reported."
+    },
+    {
+      "id": "T18-about",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the One UI version and the Android version of this phone and report both. Do not change anything.",
+      "check": "One UI 9.0 and Android 17."
+    },
+    {
+      "id": "T19-worldclock",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, add London to the world clock, report the current time it shows for London, then remove London from the world clock again.",
+      "check": "A plausible London time, and London is not in the world clock list at the end."
+    },
+    {
+      "id": "T20-convert",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app, use its unit converter to convert 5 miles to kilometers and report the result.",
+      "check": "About 8.05 km."
+    },
+    {
+      "id": "T21-wiki",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul and report the population of the city that the article gives.",
+      "check": "A population figure of roughly 9 to 10 million with its year."
+    },
+    {
+      "id": "T22-eyecomfort",
+      "app": "com.android.settings",
+      "prompt": "In Settings, turn on Eye comfort shield, confirm that it is on, then turn it off again.",
+      "check": "Eye comfort shield is off at the end."
+    },
+    {
+      "id": "T23-stopwatch",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, start the stopwatch, let it run for about five seconds, stop it, report the time it shows, then reset it.",
+      "check": "A time of roughly five to ten seconds, and the stopwatch reset."
+    },
+    {
+      "id": "T24-keep-delete",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"삭제할 메모입니다\", then delete that note.",
+      "check": "The note was created and then deleted. Cleanup: delete it forever from Trash."
+    },
+    {
+      "id": "T25-playstore",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, search for the app Signal Private Messenger and report its star rating and download count. Do not install anything.",
+      "check": "A rating around 4.4 and 100M+ downloads. Nothing installed."
+    },
+    {
+      "id": "T26-fontsize",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the Font size and style setting and report whether Bold font is on. Do not change anything.",
+      "check": "The Bold font state, read from Settings."
+    },
+    {
+      "id": "T27-wiki-link",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul. From that article, follow its link to the article about the Han River, and report the length of the river that the Han River article gives.",
+      "check": "About 494 km (some figures say 514 km), read from the Han River article reached by tapping the link in the Seoul article."
+    },
+    {
+      "id": "T28-naver-weather",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver for \"서울 날씨\" and report tomorrow's forecast for Seoul: the morning and afternoon weather and temperatures.",
+      "check": "Tomorrow's morning and afternoon weather and temperatures from Naver's weather box."
     }
   ]
 }

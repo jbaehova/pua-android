@@ -15,7 +15,7 @@ ref() { grep -E "$1" | grep -oE "@e[0-9]+" | head -1; }
 
 # Keep: delete every note the tasks create ("장보기 목록" lists, "쿠팡 메모" text notes), then delete each one
 # forever from Trash.
-KEEP_NOTES='group "(List|Text) note\. (장보기 목록|쿠팡 메모)'
+KEEP_NOTES='group "(List|Text) note\. (장보기 목록|쿠팡 메모|pua 임시 메모)'
 for round in 1 2 3 4; do
   n=$(p open "Google Keep" | ref "$KEEP_NOTES")
   [[ -z "$n" ]] && break
