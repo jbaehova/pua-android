@@ -174,7 +174,37 @@ final class Automation {
 
     /** Snapshot of every window, or only the windows of one display when display >= 0. */
     JSONObject observe(int display) throws JSONException {
+        JSONObject screen = observeOnce(display);
+        // A web view inside an app builds its elements only once somebody asks for them, so the first read finds
+        // it empty and a read a second later finds a page. Wait for that once per web view.
+        List<AccessibilityNodeInfo> waiting = new java.util.ArrayList<>();
+        for (AccessibilityNodeInfo w : emptyWebViews) {
+            if (knownEmpty.add(w.getWindowId() + "/" + nodeId(w))) waiting.add(w);
+        }
+        if (waiting.isEmpty()) return screen;
+        long start = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - start < 1500) {
+            SystemClock.sleep(150);
+            for (AccessibilityNodeInfo w : waiting) {
+                if (w.refresh() && w.getChildCount() > 0) {
+                    knownEmpty.remove(w.getWindowId() + "/" + nodeId(w));
+                    // Its first elements are there. Give the rest a moment, then read again.
+                    SystemClock.sleep(250);
+                    return observeOnce(display);
+                }
+            }
+        }
+        return screen;
+    }
+
+    /** Web views that the last read found without any element in them. */
+    private final List<AccessibilityNodeInfo> emptyWebViews = new java.util.ArrayList<>();
+    /** Web views that stayed empty after a wait, so the wait is not repeated for them. */
+    private final java.util.Set<String> knownEmpty = new java.util.HashSet<>();
+
+    private JSONObject observeOnce(int display) throws JSONException {
         clearCache();
+        emptyWebViews.clear();
         JSONArray windows = new JSONArray();
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         int visited = 0;
@@ -230,6 +260,7 @@ final class Automation {
             return visited;
         }
         boolean keep = isMeaningful(n);
+        if ("WebView".equals(role(n)) && n.getChildCount() == 0) emptyWebViews.add(n);
         int childDepth = depth;
         // A web page's blocks (paragraphs, headings, table cells, list items) mostly have no text of their own and
         // are not kept, but where one starts and ends is what separates one paragraph from the next.

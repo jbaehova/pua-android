@@ -215,6 +215,11 @@ final class Events {
         return SystemClock.uptimeMillis() - start;
     }
 
+    /** Whether an event came from the display at or after a moment. */
+    boolean since(int display, long moment) {
+        return lastEvent(display) >= moment;
+    }
+
     private long lastTransition(int display) {
         Long t = lastTransitionByDisplay.get(display);
         Long unknown = lastTransitionByDisplay.get(-1);

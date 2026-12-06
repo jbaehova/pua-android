@@ -332,8 +332,9 @@ func TestWebTextIsJoinedIntoProse(t *testing.T) {
 		// A menu: links in one block.
 		link(2, "Article"),
 		link(3, "Talk"),
-		{Ref: 4, Depth: 1, Role: "Button", Text: "Search", Flags: "c"},
-		text(5, "Seoul"),
+		// A button is a block of its own, as the phone-side server marks it, and short blocks share a line.
+		{Ref: 4, Depth: 1, Role: "Button", Text: "Search", Flags: "c", Break: true},
+		{Ref: 5, Depth: 1, Role: "TextView", Text: "Seoul", Break: true},
 		text(6, ", officially"),
 		link(7, "Seoul Special Metropolitan City"),
 		text(8, ", is the"),
@@ -352,8 +353,7 @@ func TestWebTextIsJoinedIntoProse(t *testing.T) {
 	want := strings.Join([]string{
 		"# agent screen: com.android.chrome",
 		"@e1 web [scroll]",
-		` @e2 text "{@e2 Article} {@e3 Talk}"`,
-		` @e4 button "Search"`,
+		` @e2 text "{@e2 Article} {@e3 Talk} | {@e4 Search}"`,
 		` @e5 text "Seoul, officially {@e7 Seoul Special Metropolitan City}, is the {@e9 capital} of {@e11 South Korea}."`,
 		` @e13 input hint="Search Wikipedia"`,
 		` @e14 text "Alone after the field"`,

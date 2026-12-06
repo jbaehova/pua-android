@@ -74,6 +74,8 @@ final class Rpc {
         long timeoutMs = SETTLE_TIMEOUT_MS;
         /** A web page reports a change some time after it happened, so actions on one wait longer for quiet. */
         boolean web;
+        /** A link into an app (a search, a place) shows its window first and its results a moment later. */
+        boolean loading;
 
         Done(int display, long since) {
             this.display = display;
@@ -199,6 +201,17 @@ final class Rpc {
 
     /** Settles after an action and returns the new screen with the action's details. */
     private JSONObject finish(Done d) throws Exception {
+        if (d.loading) {
+            // Settle on the window, then keep settling for as long as more keeps arriving (a splash, then a page,
+            // then its results), until nothing has come for 800 ms or four seconds have passed.
+            automation.events.settle(d.display, d.since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, d.timeoutMs);
+            long begun = automation.events.now();
+            while (automation.events.now() - begun < 4000) {
+                long waited = automation.events.settle(d.display, automation.events.now(), TRANSITION_QUIET_MS, TRANSITION_QUIET_MS, 800, SETTLE_TIMEOUT_MS);
+                if (waited >= 800 && !automation.events.since(d.display, automation.events.now() - 800)) break;
+            }
+            d.since = automation.events.now() - 1;
+        }
         JSONObject s = settled(d.display, d.since, d.timeoutMs, d.web);
         for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
             String k = it.next();
@@ -280,6 +293,8 @@ final class Rpc {
                     // A browser's window is there before its page is: wait for the page, so the answer has it.
                     automation.waitForWebContent(d, 4000);
                     done.web = true;
+                } else if (link.contains("://")) {
+                    done.loading = true;
                 }
                 for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) {
                     String k = it.next();

@@ -138,7 +138,7 @@ if command -v python3 > /dev/null; then
   out=$(p set-text "$name" '홍길동')
   check "korean text goes into a web field" "$out" 'input "홍길동"'
   check "and it went in without the direct-set fallback" "$(grep -c 'Warning' <<< "$out")" '^0$'
-  check "a web button's effect is in the same answer" "$(p tap 'Press me')" 'text "pressed"'
+  check "a web button's effect is in the same answer" "$(p tap 'Press me')" '~ .*[" ]pressed[" ]'
   check "a payment button is refused" "$(p tap '결제하기')" 'looks like a payment'
   at=$(p observe --coords | grep -E 'button "결제하기"' | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
   check "and refused by coordinates too" "$(p tap-xy "${at%,*}" "${at#*,}")" 'looks like a payment'

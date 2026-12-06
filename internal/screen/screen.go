@@ -388,7 +388,7 @@ func piece(n Node, leaf bool) byte {
 	if (r == "text" || r == "group") && n.Flags == "" {
 		return 't'
 	}
-	if (r == "link" || r == "text" || r == "group") && (n.Flags == "c" || n.Flags == "cf") && len(label) <= 120 && !fileName.MatchString(label) {
+	if (r == "link" || r == "button" || r == "text" || r == "group") && (n.Flags == "c" || n.Flags == "cf") && len(label) <= 120 && !fileName.MatchString(label) {
 		return 'l'
 	}
 	return 0
