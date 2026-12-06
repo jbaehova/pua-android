@@ -181,7 +181,9 @@ Six everyday tasks in system apps (alarm, timer, dark mode, a note with Korean t
 
 Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17), with Claude Code in headless mode on Opus at high effort as the agent and the same six tasks for every tool. The other tools (mobile-mcp 1.0.21, agent-device 0.21.46) were run once per task. pua-android v0.1.4 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. In the second round the alarm task started with the first round's alarm still on the phone, which cost it three extra calls. Much of the gap comes from doing less per task: actions answer with only what changed, several steps go in one call, and alarms, timers and calendar events open already filled in. Tasks, harness and run summaries are in [`bench/`](bench/).
 
-These are small samples on one phone. Run the harness on yours and open an issue with what you see.
+A wider set of 35 tasks covers settings, clocks, notes, sliders, reordering by drag, web pages and web forms, maps, shopping, video, and a message to the owner's own chat. One round with v0.1.10: 35 of 35 succeeded, in 538 s, 176 model calls and 1.81M input tokens, with no tool errors. The six tasks above took 69 s and 24 model calls in that round.
+
+These are small samples on one phone. Run the harness on yours and open an issue with what you see. `bench/smoke.sh` checks an install against a phone in under a minute, without a model.
 
 ## Limits
 
