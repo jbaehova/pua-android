@@ -1,0 +1,40 @@
+# Contributing
+
+Thanks for helping. pua-android drives real phones that people use every day, so changes are judged by what happens on a phone, not only by tests.
+
+## Build and test
+
+```sh
+make build    # bin/pua-android
+make test     # go vet and go test
+make server   # rebuilds the phone-side server jar; needs a JDK and the Android SDK (build-tools 36.0.0, platform android-36)
+```
+
+The host is Go (`cmd/`, `internal/`). The phone-side server is Java (`server/`); it runs under the shell user with `app_process` and is embedded in the binary as `internal/phone/pua-server.jar`. When you change `server/`, run `make server` and commit the new jar with your change.
+
+`bin/pua-android rpc <method> '<json params>'` calls the phone-side server directly, which helps when debugging.
+
+## Rules that come from real incidents
+
+- The phone-side server must exit when its work is done, and must release its display first. A leftover process once froze a phone's interface for two minutes.
+- Do not trust an action's return value. Check that the screen changed: some views accept a scroll or a text change and do nothing.
+- Lists recycle their rows, so the same ref can show another row after a scroll. Compare content, not refs, across scrolls.
+- Never weaken the owner limits (`internal/policy`, `server/.../Policy.java`) to make a test pass.
+- Use made-up identifiers in tests and docs: no real serial numbers, addresses, names or app data.
+
+## Testing on a phone
+
+- Start with system apps such as Clock, Calculator and Settings.
+- Do not run tasks that spend money or message other people.
+- After benchmark runs that create things, run `bench/cleanup.sh`.
+- Say in your pull request which phone, Android version and vendor skin you tried it on.
+
+## Reporting how it works on your phone
+
+Phones differ a lot between vendors. A device report (see the issue templates) is one of the most useful contributions, also when everything works.
+
+## Style
+
+- Project text is in English: code, comments, docs and commit messages.
+- Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
+- Run `gofmt`. Comments say why, not what.

@@ -1,0 +1,55 @@
+name: Device report
+description: Tell us how pua-android works on your phone, also when it works well
+labels: ["device report"]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Model and vendor skin, for example Galaxy S25, One UI 9
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pua-android version
+      description: Output of pua-android --version
+    validations:
+      required: true
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Computer
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of pua-android doctor
+      description: Remove your serial number and addresses first
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      options:
+        - label: Reading the screen (observe)
+        - label: Apps open on the hidden agent screen, not on my own screen
+        - label: My keyboard and focus stay on my own screen while the agent works
+        - label: Typing, including non-English text
+        - label: It works while the phone is locked
+        - label: Wi-Fi setup (pua-android wifi)
+        - label: Nothing is left on the phone after pua-android stop
+  - type: textarea
+    id: notes
+    attributes:
+      label: What does not work, or anything odd

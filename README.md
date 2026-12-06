@@ -220,6 +220,10 @@ Server on the phone                pushed with adb, runs as the shell user, no A
 
 The model is your agent's own. pua-android has no model and no API key: it is the agent's eyes and hands on the phone.
 
+## Contributing
+
+Reports from other phones are especially welcome: open a device report issue, also when everything works. See [CONTRIBUTING.md](CONTRIBUTING.md) for building and testing, and [SECURITY.md](SECURITY.md) for reporting a way around the limits.
+
 ## License
 
 [Apache-2.0](LICENSE)
