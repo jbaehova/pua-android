@@ -117,6 +117,11 @@ final class Server {
                 } catch (RpcError e) {
                     response = new JSONObject().put("id", id)
                             .put("error", new JSONObject().put("code", e.code).put("message", e.getMessage()));
+                } catch (org.json.JSONException e) {
+                    // A missing or mistyped parameter. Say which one, in words an agent can act on.
+                    String detail = e.getMessage() == null ? "" : e.getMessage().replace("No value for ", "missing parameter: ");
+                    response = new JSONObject().put("id", id)
+                            .put("error", new JSONObject().put("code", "bad_request").put("message", detail));
                 } catch (Throwable e) {
                     response = new JSONObject().put("id", id)
                             .put("error", new JSONObject().put("code", "internal").put("message", String.valueOf(e)));

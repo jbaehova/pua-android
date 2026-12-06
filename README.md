@@ -56,7 +56,13 @@ Android 11 or newer is required. Android 14 or newer keeps the background displa
 
 ## Quick start
 
-Check the setup. `doctor` says what is wrong and how to fix it:
+One command checks the phone and adds pua-android to Claude Code and Codex if they are installed:
+
+```sh
+pua-android setup
+```
+
+Or do the two steps yourself. `doctor` says what is wrong and how to fix it:
 
 ```sh
 pua-android doctor
@@ -112,7 +118,7 @@ Nine tools, with short definitions, so they cost little context in every model c
 
 | Tool | What it does |
 | --- | --- |
-| `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot |
+| `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot. With `more`, it also scrolls down and reads several screens in one call |
 | `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display` |
 | `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet |
 | `press` | Press a key such as back or enter |

@@ -49,6 +49,7 @@ func Run(ctx context.Context, serial string) error {
 // phoneSession is the part of *session.Session the tools use. Tests replace it with a fake.
 type phoneSession interface {
 	Observe(display string, screenshot bool) (session.Result, error)
+	ObservePages(display string, more int) (session.Result, error)
 	Open(app, display string) (session.Result, error)
 	Act(t session.Target, action, text, display string) (session.Result, error)
 	Batch(steps []map[string]any, display string) (session.Result, error)
@@ -200,10 +201,11 @@ type tool struct {
 func tools() []tool {
 	return []tool{
 		{
-			name:        "observe",
-			description: "Read a screen as elements with refs like @e12. Set screenshot for an image too (for maps, games, images).",
-			schema:      objectSchema(displayProp + `,"screenshot":{"type":"boolean"}`),
-			call:        callObserve,
+			name: "observe",
+			description: "Read a screen as elements with refs like @e12. Set screenshot for an image too (for maps, games, images). " +
+				"Set more to also scroll down and read that many more screens in the same call (lists, articles, chats).",
+			schema: objectSchema(displayProp + `,"screenshot":{"type":"boolean"},"more":{"type":"integer","description":"1 to 5"}`),
+			call:   callObserve,
 		},
 		{
 			name: "open",
@@ -215,7 +217,7 @@ func tools() []tool {
 		},
 		{
 			name:        "act",
-			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it. Returns what changed.",
+			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it; without ref or label they go to the focused field. Returns what changed.",
 			schema: objectSchema(`"ref":{"type":"string","description":"Element ref, like @e12"},`+
 				`"label":{"type":"string","description":"Visible text of the element, if you have no ref"},`+
 				`"scroll":{"type":"boolean","description":"With label: scroll down to find it"},`+
@@ -356,8 +358,9 @@ func invalid(err error) *mcp.CallToolResult {
 
 func callObserve(h *handler, args json.RawMessage) *mcp.CallToolResult {
 	var a struct {
-		Display    string `json:"display"`
-		Screenshot bool   `json:"screenshot"`
+		Display    string   `json:"display"`
+		Screenshot bool     `json:"screenshot"`
+		More       *integer `json:"more"`
 	}
 	if err := decode(args, &a); err != nil {
 		return invalid(err)
@@ -365,6 +368,10 @@ func callObserve(h *handler, args json.RawMessage) *mcp.CallToolResult {
 	d, err := display(a.Display)
 	if err != nil {
 		return invalid(err)
+	}
+	if a.More != nil && *a.More > 0 && !a.Screenshot {
+		more := int(*a.More)
+		return h.run(func(s phoneSession) (session.Result, error) { return s.ObservePages(d, more) })
 	}
 	return h.run(func(s phoneSession) (session.Result, error) { return s.Observe(d, a.Screenshot) })
 }

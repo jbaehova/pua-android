@@ -173,6 +173,77 @@ func (s *Session) shot(display string) (*shot, error) {
 	return &r, nil
 }
 
+// ObservePages reads a screen and then scrolls down up to more screens, returning everything in one result:
+// the first screen in full, then only the elements that came into view. The screen stays where reading ended.
+func (s *Session) ObservePages(display string, more int) (Result, error) {
+	display = disp(display)
+	var r struct {
+		screen.Snapshot
+		Pages      []screen.Snapshot `json:"pages"`
+		ReachedEnd bool              `json:"reachedEnd"`
+		Final      *screen.Snapshot  `json:"final"`
+	}
+	if err := s.Phone.CallInto("observe", map[string]any{"display": display, "more": more}, 60*time.Second, &r); err != nil {
+		return Result{}, err
+	}
+	id := s.Phone.Hello.AgentDisplay
+	if display == "main" {
+		id = 0
+	} else if len(r.Windows) > 0 {
+		id = r.Windows[0].Display
+	}
+	s.note(id)
+	var b strings.Builder
+	b.WriteString(screen.Format(&r.Snapshot, s.options()))
+	// Lists recycle their row views, so after a scroll the same ref can carry another row's text. What was
+	// already shown is therefore tracked by content, and by ref only for elements without any text.
+	seen := map[string]bool{}
+	key := func(n screen.Node) string {
+		if n.Text == "" && n.Desc == "" && n.Hint == "" {
+			return fmt.Sprintf("ref:%d", n.Ref)
+		}
+		return n.Role + "\x00" + n.Text + "\x00" + n.Desc + "\x00" + n.Hint
+	}
+	for _, w := range r.Windows {
+		for _, n := range w.Nodes {
+			seen[key(n)] = true
+		}
+	}
+	last := &r.Snapshot
+	for i := range r.Pages {
+		page := &r.Pages[i]
+		last = page
+		fmt.Fprintf(&b, "\n--- scrolled down (%d) ---", i+1)
+		for _, w := range page.Windows {
+			if w.Type != "app" {
+				continue
+			}
+			for _, n := range w.Nodes {
+				if seen[key(n)] {
+					continue
+				}
+				seen[key(n)] = true
+				depth := n.Depth
+				if depth > 10 {
+					depth = 10
+				}
+				b.WriteString("\n" + strings.Repeat(" ", depth) + screen.NodeLine(n, s.Coords))
+			}
+		}
+	}
+	if r.ReachedEnd {
+		b.WriteString("\n(end of the screen's content)")
+	}
+	if len(r.Pages) > 0 {
+		b.WriteString("\n(The screen is back where it started. To act on something further down, use act with its label and scroll.)")
+	}
+	if r.Final != nil {
+		last = r.Final
+	}
+	s.Last[id] = last
+	return Result{Text: b.String()}, nil
+}
+
 // Screenshot returns a JPEG of the display.
 func (s *Session) Screenshot(display string) ([]byte, error) {
 	r, err := s.shot(disp(display))
@@ -207,7 +278,8 @@ func (s *Session) Open(app, display string) (Result, error) {
 
 // Act performs tap, long_press, type, set_text, scroll_down or scroll_up on an element.
 func (s *Session) Act(t Target, action, text, display string) (Result, error) {
-	if t.Ref == "" && t.Label == "" {
+	typing := action == "type" || action == "set_text"
+	if t.Ref == "" && t.Label == "" && !typing {
 		return Result{}, errors.New("act needs a ref or a label")
 	}
 	params := map[string]any{"action": action, "display": disp(display)}
@@ -220,7 +292,7 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 			return Result{}, err
 		}
 		params["ref"] = ref
-	} else {
+	} else if t.Label != "" {
 		params["label"] = t.Label
 		if t.Scroll {
 			params["scroll"] = true

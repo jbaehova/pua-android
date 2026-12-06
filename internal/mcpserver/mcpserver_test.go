@@ -47,6 +47,9 @@ func (f *fakeSession) Observe(display string, screenshot bool) (session.Result, 
 	}
 	return f.answer("observe " + display)
 }
+func (f *fakeSession) ObservePages(display string, more int) (session.Result, error) {
+	return f.answer("observe pages")
+}
 func (f *fakeSession) Open(app, display string) (session.Result, error) {
 	return f.answer("open " + app + " " + display)
 }

@@ -100,7 +100,7 @@ final class Rpc {
             case "hello":
                 return hello();
             case "observe":
-                return automation.observe(display(p, false));
+                return observe(p);
             case "act":
             case "tap":
             case "double_tap":
@@ -259,8 +259,12 @@ final class Rpc {
 
     private Done act(JSONObject p) throws Exception {
         int ref;
+        String wanted = p.optString("action", "click");
         if (p.has("label") && !p.has("ref")) {
             ref = findLabel(p);
+        } else if (!p.has("ref") && ("type".equals(wanted) || "set_text".equals(wanted))) {
+            // No field named: type into the one that has focus.
+            ref = automation.focusedField(display(p, true));
         } else {
             ref = p.getInt("ref");
         }
@@ -293,6 +297,67 @@ final class Rpc {
         }
         done.info.put("via", via).put("ref", ref);
         return done;
+    }
+
+    /**
+     * Reads a screen. With "more", it also scrolls down that many screens (at most 5) and returns each one in
+     * "pages", so a long list or article takes one call. The screen is left where the reading ended.
+     */
+    private JSONObject observe(JSONObject p) throws Exception {
+        int d = display(p, false);
+        JSONObject first = automation.observe(d);
+        int more = Math.min(p.optInt("more", 0), 5);
+        if (more <= 0 || d < 0 || paused) return first;
+        JSONArray pages = new JSONArray();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        addRefs(first, seen);
+        for (int i = 0; i < more; i++) {
+            long since = automation.now();
+            boolean moved;
+            try {
+                moved = automation.scrollScreen(d, true);
+            } catch (RpcError e) {
+                break;
+            }
+            if (!moved) break;
+            automation.settle(d, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+            JSONObject page = automation.observe(d);
+            // The list moved, so new elements must be there. If the tree has not caught up yet, read once more.
+            if (!addRefs(page, seen)) {
+                android.os.SystemClock.sleep(400);
+                page = automation.observe(d);
+                addRefs(page, seen);
+            }
+            pages.put(page);
+        }
+        boolean reachedEnd = pages.length() < more;
+        // Reading must not leave the screen somewhere else: go back up as far as it went down.
+        for (int i = 0; i < pages.length(); i++) {
+            long since = automation.now();
+            try {
+                if (!automation.scrollScreen(d, false)) break;
+            } catch (RpcError e) {
+                break;
+            }
+            automation.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+        }
+        JSONObject back = automation.observe(d);
+        return first.put("pages", pages).put("reachedEnd", reachedEnd).put("final", back);
+    }
+
+    /** Adds a snapshot's refs to the set and reports whether any of them was new. */
+    private static boolean addRefs(JSONObject snapshot, java.util.Set<Integer> seen) {
+        boolean added = false;
+        JSONArray windows = snapshot.optJSONArray("windows");
+        if (windows == null) return false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                if (seen.add(nodes.optJSONObject(j).optInt("ref"))) added = true;
+            }
+        }
+        return added;
     }
 
     /** Finds an element by label. With scroll set, it scrolls the screen down to look for one that is not there. */
@@ -344,6 +409,15 @@ final class Rpc {
 
     private Done waitFor(JSONObject p) throws Exception {
         int d = display(p, true);
+        if (p.optString("text", "").isEmpty()) {
+            // No text to look for: a plain pause, for apps that need a moment.
+            long ms = Math.min(p.optLong("timeoutMs", 1000), 5000);
+            Done pause = new Done(d, automation.now());
+            pause.timeoutMs = 0;
+            android.os.SystemClock.sleep(ms);
+            pause.info.put("found", true).put("waitedMs", ms);
+            return pause;
+        }
         String text = p.getString("text");
         boolean gone = p.optBoolean("gone", false);
         long timeout = p.optLong("timeoutMs", 10_000);
@@ -417,7 +491,8 @@ final class Rpc {
             case "scroll_down":
             case "scroll_up":
                 step.put("action", what);
-                if (!step.has("ref") && !step.has("label")) throw new RpcError("bad_step", what + " needs ref or label");
+                boolean typing = "type".equals(what) || "set_text".equals(what);
+                if (!step.has("ref") && !step.has("label") && !typing) throw new RpcError("bad_step", what + " needs ref or label");
                 if (step.has("ref")) step.put("ref", parseRef(step.get("ref")));
                 return "act";
             case "press":

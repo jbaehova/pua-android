@@ -357,9 +357,10 @@ final class Automation {
                     for (String key : new String[] {"text", "desc", "hint"}) {
                         String v = n.optString(key, "").trim();
                         if (v.isEmpty()) continue;
-                        if (v.equals(wanted)) score = Math.max(score, 3);
-                        else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 2);
-                        else if (v.toLowerCase().contains(wanted.toLowerCase())) score = Math.max(score, 1);
+                        // An exact match always beats a partial one: "Search" must not pick "Voice search".
+                        if (v.equals(wanted)) score = Math.max(score, 30);
+                        else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
+                        else if (v.toLowerCase().contains(wanted.toLowerCase())) score = Math.max(score, 10);
                     }
                     if (score == 0) continue;
                     String flags = n.optString("flags", "");
@@ -498,6 +499,26 @@ final class Automation {
         }
         setTextOn(n, expected);
         return "set";
+    }
+
+    /** Registers the focused text field of a display and returns its ref, for typing without naming a field. */
+    int focusedField(int display) throws RpcError, JSONException {
+        JSONObject screen = observe(display);
+        JSONArray windows = screen.getJSONArray("windows");
+        int fallback = -1;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.getJSONObject(j);
+                String flags = n.optString("flags", "");
+                if (!flags.contains("e")) continue;
+                if (flags.contains("f")) return n.getInt("ref");
+                if (fallback < 0) fallback = n.getInt("ref");
+            }
+        }
+        // A screen with a single text field does not need it focused to know which one is meant.
+        if (fallback >= 0) return fallback;
+        throw new RpcError("no_text_field", "no text field is focused on this screen. Give a ref or a label");
     }
 
     /** A number picker's field: a child of a NumberPicker, or the edit field the picker swaps in while editing. */
@@ -719,9 +740,29 @@ final class Automation {
             SystemClock.sleep(80);
             clearCache();
             if (!n.refresh()) return true;
-            if (!signature(n).equals(before)) return true;
+            if (!signature(n).equals(before)) {
+                stabilize(n);
+                return true;
+            }
         }
         return false;
+    }
+
+    /**
+     * Waits until a scrolled node stops moving. A scroll animation that is still running makes the next scroll
+     * action do nothing, and makes a read of the screen show a list in between two positions.
+     */
+    private void stabilize(AccessibilityNodeInfo n) {
+        long start = SystemClock.uptimeMillis();
+        String last = signature(n);
+        while (SystemClock.uptimeMillis() - start < 1200) {
+            SystemClock.sleep(110);
+            clearCache();
+            if (!n.refresh()) return;
+            String now = signature(n);
+            if (now.equals(last)) return;
+            last = now;
+        }
     }
 
     /** Lists first, then scroll views, then anything else that scrolls. */

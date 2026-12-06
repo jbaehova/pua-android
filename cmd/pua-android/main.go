@@ -34,9 +34,11 @@ const usage = `pua-android %s: Phone Use Agent for Android
 Usage: pua-android <command> [options]
 
 Commands:
-  mcp                          Run the MCP server over stdio (add this to your agent)
+  setup [--print]              Check the phone and add pua-android to Claude Code and Codex
+  mcp                          Run the MCP server over stdio (what the agents run)
   doctor                       Check the phone and the setup
-  observe [--screenshot FILE]  Print the screen as elements with refs
+  observe [--screenshot FILE] [--more N]
+                               Print the screen as elements with refs; --more also scrolls down N screens
   open <app|package|url>       Start an app on the agent screen
   tap <ref|label>              Tap an element: pua-android tap @e12, or pua-android tap Save
   long-press <ref|label>
@@ -72,7 +74,7 @@ type args struct {
 
 func parse(argv []string) args {
 	a := args{flags: map[string]string{}}
-	valued := map[string]bool{"serial": true, "timeout": true, "screenshot": true}
+	valued := map[string]bool{"serial": true, "timeout": true, "screenshot": true, "more": true}
 	for i := 0; i < len(argv); i++ {
 		if name, ok := strings.CutPrefix(argv[i], "--"); ok && name != "" {
 			if valued[name] {
@@ -143,6 +145,9 @@ func run(argv []string) error {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		return mcpserver.Run(ctx, serial)
+	case "setup":
+		_, printOnly := a.flags["print"]
+		return setup(serial, printOnly)
 	case "doctor":
 		checks, ok := doctor.Run(serial)
 		fmt.Println(doctor.Print(checks))
@@ -192,6 +197,10 @@ func run(argv []string) error {
 	switch cmd {
 	case "observe":
 		file, shot := a.flags["screenshot"]
+		if more, _ := strconv.Atoi(a.flags["more"]); more > 0 && !shot {
+			result, err = s.ObservePages(display, more)
+			break
+		}
 		result, err = s.Observe(display, shot)
 		if err == nil && shot && result.Image != nil {
 			if err = os.WriteFile(file, result.Image, 0o644); err == nil {
