@@ -515,6 +515,11 @@ final class Displays {
         return a;
     }
 
+    private static String lastLine(String out) {
+        String[] lines = out.trim().split("\n");
+        return lines[lines.length - 1].trim();
+    }
+
     private String packageOf(String app) throws Exception {
         String component = resolve(app);
         return component.substring(0, component.indexOf('/'));
@@ -533,6 +538,7 @@ final class Displays {
         if (target.trim().toLowerCase(Locale.ROOT).startsWith("settings:") && settings == null) {
             throw new RpcError("unknown_settings_page", "unknown settings page. Known pages: " + settingsPages());
         }
+        boolean urlOpen = false;
         List<String> shortcut = shortcut(target);
         if (shortcut != null) {
             pkg = shortcut.remove(0);
@@ -549,6 +555,16 @@ final class Displays {
             cmd.add("android.intent.action.VIEW");
             cmd.add("-d");
             cmd.add(target);
+            // Find out which app takes the link, so the caller can wait for its window.
+            String handler = lastLine(exec("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-d", target));
+            if (handler.contains("/")) {
+                pkg = handler.substring(0, handler.indexOf('/'));
+                if (Policy.isBlocked(pkg)) throw new RpcError("blocked_app", pkg + " would open this link, and it is blocked for agents");
+                result.put("package", pkg);
+            } else {
+                throw new RpcError("no_app_for_link", "no app on the phone opens this link");
+            }
+            urlOpen = true;
         } else {
             String component = resolve(target);
             pkg = component.substring(0, component.indexOf('/'));
@@ -560,7 +576,7 @@ final class Displays {
             result.put("component", component).put("package", pkg);
         }
         Set<Integer> before = new HashSet<>();
-        if (display != 0 && pkg != null && shortcut == null) {
+        if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
             for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
             // Ask for a separate task, so the owner's own task of this app stays on their screen.
             cmd.add("-f");

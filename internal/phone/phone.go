@@ -115,6 +115,14 @@ func Connect(serial string) (*Phone, error) {
 	return p, nil
 }
 
+// FromConn wraps an already open connection to a phone-side server, without adb. Tests use it with a fake
+// server on the other end.
+func FromConn(conn net.Conn, hello Hello) *Phone {
+	p := &Phone{Serial: "test", Hello: hello, pending: map[int64]chan reply{}, conn: conn}
+	go p.read(conn)
+	return p
+}
+
 func jarHash() string {
 	sum := sha256.Sum256(serverJar)
 	return hex.EncodeToString(sum[:])[:10]

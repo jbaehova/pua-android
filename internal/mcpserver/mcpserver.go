@@ -23,7 +23,8 @@ const instructions = `pua-android controls the owner's Android phone.
 Apps you open run on the agent screen, a hidden display, so the owner can keep using the phone. Use display "main" only to read or act on what the owner sees.
 Start with open or observe. Act on elements by ref (@e12) with act; every action returns only what changed. When you already know several steps, send them together with batch. Use gesture with coordinates only when no element fits.
 Never pay, buy, send messages to other people or change security settings unless the owner asked for that exact action. pua-android also refuses payment, order and transfer buttons, sending outside chats the owner allowed, password fields and banking apps; when it says a step needs the owner, stop and tell the owner.
-If an app does not take your input, say so instead of reaching the goal through another app or an assistant such as Gemini.`
+If an app does not take your input, say so instead of reaching the goal through another app or an assistant such as Gemini.
+Links open an app straight at a result, which saves typing: nmap://search?query=PLACE&appname=pua-android (Naver Map), https://www.youtube.com/results?search_query=WORDS (YouTube), coupang://search?q=WORDS (Coupang).`
 
 const reconnected = "(Reconnected to the phone. Refs from before may have changed.)\n"
 

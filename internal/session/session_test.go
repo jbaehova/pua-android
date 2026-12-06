@@ -1,0 +1,243 @@
+package session
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"net"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jbaehova/pua-android/internal/phone"
+)
+
+// fake is a phone-side server that answers each method with a canned result and records what it was asked.
+type fake struct {
+	mu      sync.Mutex
+	answers map[string]string
+	calls   []call
+}
+
+type call struct {
+	method string
+	params map[string]any
+}
+
+func newSession(t *testing.T, answers map[string]string) (*Session, *fake) {
+	t.Helper()
+	f := &fake{answers: answers}
+	client, server := net.Pipe()
+	t.Cleanup(func() { client.Close(); server.Close() })
+	go func() {
+		r := bufio.NewReader(server)
+		for {
+			line, err := r.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var req struct {
+				ID     int64          `json:"id"`
+				Method string         `json:"method"`
+				Params map[string]any `json:"params"`
+			}
+			if json.Unmarshal(line, &req) != nil {
+				continue
+			}
+			f.mu.Lock()
+			f.calls = append(f.calls, call{req.Method, req.Params})
+			answer, ok := f.answers[req.Method]
+			f.mu.Unlock()
+			if !ok {
+				answer = `{}`
+			}
+			server.Write([]byte(`{"id":` + jsonInt(req.ID) + `,"result":` + answer + "}\n"))
+		}
+	}()
+	return New(phone.FromConn(client, phone.Hello{AgentDisplay: 7, Width: 1080, Height: 2340}), false), f
+}
+
+func jsonInt(i int64) string {
+	b, _ := json.Marshal(i)
+	return string(b)
+}
+
+func (f *fake) last(method string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := len(f.calls) - 1; i >= 0; i-- {
+		if f.calls[i].method == method {
+			return f.calls[i].params
+		}
+	}
+	return nil
+}
+
+func window(nodes string) string {
+	return `{"display":7,"type":"app","pkg":"com.example.app","title":"Example","focused":true,"active":true,"nodes":[` + nodes + `]}`
+}
+
+const (
+	nodeSave  = `{"ref":1,"depth":0,"role":"Button","text":"Save","flags":"c","x":10,"y":10,"w":5,"h":5}`
+	nodeEmpty = `{"ref":2,"depth":0,"role":"EditText","hint":"Title","flags":"ce","x":10,"y":30,"w":5,"h":5}`
+	nodeTyped = `{"ref":2,"depth":0,"role":"EditText","text":"우유","hint":"Title","flags":"cef","x":10,"y":30,"w":5,"h":5}`
+)
+
+func mustContain(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(text, p) {
+			t.Errorf("missing %q in:\n%s", p, text)
+		}
+	}
+}
+
+func TestObserveFormatsTheAgentScreen(t *testing.T) {
+	s, f := newSession(t, map[string]string{"observe": `{"windows":[` + window(nodeSave+","+nodeEmpty) + `]}`})
+	r, err := s.Observe("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "# agent screen: Example (com.example.app)", `@e1 button "Save"`, `@e2 input hint="Title"`)
+	if got := f.last("observe")["display"]; got != "agent" {
+		t.Errorf("display sent = %v, want agent", got)
+	}
+}
+
+func TestObserveSaysWhenTheAgentScreenIsEmpty(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"observe": `{"windows":[]}`})
+	r, _ := s.Observe("agent", false)
+	mustContain(t, r.Text, "The agent screen is empty")
+}
+
+func TestActAnswersWithOnlyWhatChanged(t *testing.T) {
+	s, f := newSession(t, map[string]string{
+		"observe": `{"windows":[` + window(nodeSave+","+nodeEmpty) + `]}`,
+		"act":     `{"windows":[` + window(nodeSave+","+nodeTyped) + `],"display":7,"settledMs":120,"ref":2,"via":"accessibility","textVia":"paste"}`,
+	})
+	if _, err := s.Observe("", false); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Act(Target{Ref: "@e2"}, "type", "우유", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, `Did type "우유" into @e2. (settled in 120 ms)`, `~ @e2 input "우유"`)
+	if strings.Contains(r.Text, `@e1 button "Save"`) {
+		t.Errorf("an unchanged element was repeated:\n%s", r.Text)
+	}
+	if strings.Contains(r.Text, "Warning") {
+		t.Errorf("pasted text must not carry the direct-set warning:\n%s", r.Text)
+	}
+	p := f.last("act")
+	if p["ref"] != float64(2) || p["action"] != "type" || p["text"] != "우유" {
+		t.Errorf("act params = %v", p)
+	}
+}
+
+func TestActWarnsWhenTextWasOnlySetDirectly(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"act": `{"windows":[` + window(nodeTyped) + `],"display":7,"settledMs":90,"ref":2,"textVia":"set"}`,
+	})
+	r, err := s.Act(Target{Label: "Title"}, "set_text", "우유", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Warning: the text was set directly", "check that it was kept")
+}
+
+func TestActTypesIntoTheFocusedFieldWithoutATarget(t *testing.T) {
+	s, f := newSession(t, map[string]string{"act": `{"windows":[],"display":7,"ref":2}`})
+	if _, err := s.Act(Target{}, "type", "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	p := f.last("act")
+	if _, has := p["ref"]; has {
+		t.Errorf("no ref should be sent: %v", p)
+	}
+	if _, err := s.Act(Target{}, "tap", "", ""); err == nil {
+		t.Error("tap without a target must fail")
+	}
+}
+
+func TestBatchReportsWhereItStopped(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"batch": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"stoppedAt":2,"steps":[` +
+			`{"step":1,"do":"tap","ok":true},{"step":2,"do":"tap","ok":false,"error":"nothing labeled \"Go\" is on screen"}]}`,
+	})
+	steps := []map[string]any{{"do": "tap", "ref": "@e1"}, {"do": "tap", "label": "Go"}, {"do": "press", "key": "back"}}
+	r, err := s.Batch(steps, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, `Stopped at step 2 of 3 (tap): nothing labeled "Go" is on screen. Steps before it ran.`)
+}
+
+// Lists recycle their row views, so a ref seen on the first screen can carry another row after a scroll.
+// Reading several screens must still show the new rows.
+func TestObservePagesKeepsRecycledRows(t *testing.T) {
+	row := func(ref int, text string) string {
+		b, _ := json.Marshal(map[string]any{"ref": ref, "depth": 1, "role": "TextView", "text": text, "x": 1, "y": 1, "w": 1, "h": 1})
+		return string(b)
+	}
+	first := `"windows":[` + window(row(10, "Connections")+","+row(11, "Display")) + `]`
+	page := `{"windows":[` + window(row(11, "Display")+","+row(10, "About phone")) + `]}`
+	s, f := newSession(t, map[string]string{
+		"observe": `{` + first + `,"pages":[` + page + `],"reachedEnd":true,"final":{` + first + `}}`,
+	})
+	r, err := s.ObservePages("", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, `"Connections"`, "--- scrolled down (1) ---", `"About phone"`, "(end of the screen's content)", "back where it started")
+	if strings.Count(r.Text, `"Display"`) != 1 {
+		t.Errorf("a row that was already shown was repeated:\n%s", r.Text)
+	}
+	if f.last("observe")["more"] != float64(3) {
+		t.Errorf("observe params = %v", f.last("observe"))
+	}
+}
+
+func TestGestureScalesScreenshotCoordinates(t *testing.T) {
+	jpeg := base64.StdEncoding.EncodeToString([]byte("not really a jpeg"))
+	s, f := newSession(t, map[string]string{
+		"screenshot": `{"jpeg":"` + jpeg + `","width":720,"height":1560,"screenWidth":1080,"screenHeight":2340}`,
+		"tap":        `{"windows":[],"display":7}`,
+	})
+	x, y := 100, 200
+	if _, err := s.Gesture("tap", GestureArgs{X: &x, Y: &y, FromScreenshot: true}); err == nil {
+		t.Error("fromScreenshot without a screenshot must fail")
+	}
+	if _, err := s.Screenshot(""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Gesture("tap", GestureArgs{X: &x, Y: &y, FromScreenshot: true}); err != nil {
+		t.Fatal(err)
+	}
+	p := f.last("tap")
+	if p["x"] != float64(150) || p["y"] != float64(300) {
+		t.Errorf("tap went to %v,%v, want 150,300", p["x"], p["y"])
+	}
+	if _, err := s.Gesture("swipe", GestureArgs{X: &x, Y: &y}); err == nil || !strings.Contains(err.Error(), "x2") {
+		t.Errorf("swipe without x2: err = %v", err)
+	}
+}
+
+func TestWaitSaysWhetherTheTextCame(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"timedOut":true,"waitedMs":3050}`})
+	r, err := s.Wait("Saved", false, 3000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, `"Saved" has not appeared after 3050 ms.`)
+}
+
+func TestOpenTellsAboutBorrowedTasksAndRefusals(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"open": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":400,"movedFromMainScreen":true}`})
+	r, _ := s.Open("Example", "")
+	mustContain(t, r.Text, "Opened Example on the agent screen.", "moved from the owner's screen", `@e1 button "Save"`)
+
+	s2, _ := newSession(t, map[string]string{"open": `{"windows":[],"display":7,"openedOnMain":true}`})
+	r2, _ := s2.Open("Stubborn", "")
+	mustContain(t, r2.Text, "Stubborn did not open on the agent screen", `display "main"`)
+}
