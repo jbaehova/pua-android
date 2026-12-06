@@ -322,11 +322,19 @@ func rowWords(p Node, inside []Node) string {
 	var words []string
 	for k, c := range inside {
 		leaf := k+1 >= len(inside) || inside[k+1].Depth <= c.Depth
-		if !leaf || role(c.Role) != "text" || c.Text == "" || c.Hint != "" || !subset(c.Flags, "S") ||
-			(c.Desc != "" && c.Desc != c.Text) || len(c.Text) > 200 {
+		r := role(c.Role)
+		label := labelOf(c)
+		// Plain texts, and the unnamed wrappers and pictures that carry a label instead of one.
+		if !leaf || (r != "text" && r != "group" && r != "image") || label == "" || c.Hint != "" || !subset(c.Flags, "S") ||
+			(c.Text != "" && c.Desc != "" && c.Desc != c.Text) || len(label) > 200 {
 			return ""
 		}
-		words = append(words, clip(c.Text, 100))
+		word := clip(label, 100)
+		// An icon's description next to the same words as text says it once.
+		if len(words) > 0 && words[len(words)-1] == word {
+			continue
+		}
+		words = append(words, word)
 	}
 	return strings.Join(words, " | ")
 }

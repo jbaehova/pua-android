@@ -282,6 +282,12 @@ func TestRowsOfTextsAreOneLine(t *testing.T) {
 		// A text that can be tapped by itself stays too.
 		{Ref: 12, Depth: 1, Role: "LinearLayout", Flags: "c"},
 		{Ref: 13, Depth: 2, Role: "TextView", Text: "Learn more", Flags: "c"},
+		// An icon that carries the label, and the same words again as text.
+		{Ref: 14, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 15, Depth: 2, Role: "View", Desc: "Directions"},
+		{Ref: 16, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 17, Depth: 2, Role: "ImageView", Desc: "Offers"},
+		{Ref: 18, Depth: 2, Role: "TextView", Text: "Offers"},
 	}
 	want := []string{
 		"@e1 list [scroll]",
@@ -294,6 +300,8 @@ func TestRowsOfTextsAreOneLine(t *testing.T) {
 		`  @e11 text "Brightness"`,
 		" @e12 group [tap]",
 		`  @e13 text "Learn more" [tap]`,
+		` @e14 group "Directions" [tap]`,
+		` @e16 group "Offers" [tap]`,
 	}
 	if got := Lines(nodes, false); !reflect.DeepEqual(got, want) {
 		t.Errorf("Lines()\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
