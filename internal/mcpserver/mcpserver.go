@@ -56,6 +56,7 @@ type phoneSession interface {
 	Gesture(kind string, a session.GestureArgs) (session.Result, error)
 	Wait(text string, gone bool, timeoutMs int, display string) (session.Result, error)
 	Apps() (session.Result, error)
+	Handoff() (session.Result, error)
 	Stop() bool
 }
 
@@ -255,6 +256,13 @@ func tools() []tool {
 			description: "Wait until text appears on screen, or disappears with gone. Default timeout 10000 ms.",
 			schema:      objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":`+intProp+`,`+displayProp, "text"),
 			call:        callWait,
+		},
+		{
+			name: "handoff",
+			description: "Move the agent screen's current app to the owner's screen, for a step only the owner can do " +
+				"(login, payment, a one-time code). Then tell the owner what to do and wait.",
+			schema: objectSchema(""),
+			call:   func(h *handler, _ json.RawMessage) *mcp.CallToolResult { return h.run(phoneSession.Handoff) },
 		},
 		{
 			name:        "apps",

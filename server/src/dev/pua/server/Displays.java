@@ -155,14 +155,54 @@ final class Displays {
      * "am display move-stack" would put it on top and show it to the owner.
      */
     private static void moveBackUnderneath(int rootTaskId) {
+        moveToMain(rootTaskId, false);
+    }
+
+    private static void moveToMain(int rootTaskId, boolean onTop) {
+        moveToDisplay(rootTaskId, 0, onTop);
+    }
+
+    private static void moveToDisplay(int rootTaskId, int display, boolean onTop) {
         try {
             IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "activity_task");
             Object atm = Class.forName("android.app.IActivityTaskManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
-            atm.getClass().getMethod("moveRootTaskToDisplayOnTopOrBottom", int.class, int.class, boolean.class).invoke(atm, rootTaskId, 0, false);
+            atm.getClass().getMethod("moveRootTaskToDisplayOnTopOrBottom", int.class, int.class, boolean.class).invoke(atm, rootTaskId, display, onTop);
         } catch (Throwable t) {
-            System.out.println("move underneath failed, moving on top: " + t);
-            exec("am", "display", "move-stack", String.valueOf(rootTaskId), "0");
+            System.out.println("moving a task to display " + display + " failed, using am: " + t);
+            exec("am", "display", "move-stack", String.valueOf(rootTaskId), String.valueOf(display));
         }
+    }
+
+    /** Tasks handed to the owner, by package, so that opening the app again brings the same task back. */
+    private final java.util.Map<String, Integer> handedOff = new java.util.HashMap<>();
+
+    /**
+     * Hands the agent screen's current app to the owner: its task moves to the top of the owner's screen, with
+     * sound back on. Used when a step needs the owner, such as a login or a payment. Returns the app's package.
+     */
+    synchronized String handoff() throws RpcError {
+        if (agent != null) {
+            int id = agentId();
+            for (int[] task : rootTasks()) {
+                if (task[1] != id) continue;
+                String pkg = taskPackage(task);
+                String mode = mutedAudio.remove(pkg);
+                if (mode != null) exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+                moveToMain(task[0], true);
+                borrowed.remove(task[0]);
+                handedOff.put(pkg, task[0]);
+                return pkg;
+            }
+        }
+        throw new RpcError("nothing_to_hand_off", "the agent screen has no app to hand to the owner");
+    }
+
+    /** The display a package's task is on, or -1 when it has none. */
+    int displayOfPackage(String pkg) {
+        for (int[] task : rootTasks()) {
+            if (pkg.equals(taskPackage(task))) return task[1];
+        }
+        return -1;
     }
 
     // ------------------------------------------------------------------ audio
@@ -423,6 +463,19 @@ final class Displays {
             // Ask for a separate task, so the owner's own task of this app stays on their screen.
             cmd.add("-f");
             cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+        }
+        // An app that was handed to the owner comes back as the same task, with whatever the owner did in it.
+        Integer handed = pkg == null ? null : handedOff.remove(pkg);
+        if (handed != null && display != 0 && display == agentId()) {
+            for (int[] t : rootTasks()) {
+                if (t[0] == handed && t[1] == 0) {
+                    moveToDisplay(handed, display, true);
+                    result.put("package", pkg).put("resumedAfterHandoff", true);
+                    String note = muteForAgent(pkg);
+                    if (note != null) result.put("audioNote", note);
+                    return result;
+                }
+            }
         }
         String out = exec(cmd.toArray(new String[0]));
         if (out.contains("Error")) throw new RpcError("open_failed", out.trim());

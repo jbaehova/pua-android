@@ -61,6 +61,7 @@ type settled struct {
 	Moved               *bool        `json:"moved"`
 	MovedFromMainScreen bool         `json:"movedFromMainScreen"`
 	AudioNote           string       `json:"audioNote"`
+	OpenedOnMain        bool         `json:"openedOnMain"`
 	TimedOut            bool         `json:"timedOut"`
 	WaitedMs            int          `json:"waitedMs"`
 	Steps               []stepResult `json:"steps"`
@@ -197,6 +198,9 @@ func (s *Session) Open(app, display string) (Result, error) {
 	}
 	if r.AudioNote != "" {
 		preface += " " + r.AudioNote + "."
+	}
+	if r.OpenedOnMain {
+		preface = fmt.Sprintf("%s did not open on the agent screen. It came up on the owner's screen instead, which some apps insist on. Tell the owner, and use display \"main\" to work with it there.", app)
 	}
 	return s.changed(&r, preface, true), nil
 }
@@ -419,6 +423,18 @@ func (s *Session) Apps() (Result, error) {
 		lines[i] = fmt.Sprintf("%s (%s)", a.Label, a.Pkg)
 	}
 	return Result{Text: strings.Join(lines, "\n")}, nil
+}
+
+// Handoff moves the agent screen's current app to the owner's screen, for a step only the owner can do.
+func (s *Session) Handoff() (Result, error) {
+	var r struct {
+		Package string `json:"package"`
+	}
+	if err := s.Phone.CallInto("handoff", nil, 0, &r); err != nil {
+		return Result{}, err
+	}
+	delete(s.Last, s.Phone.Hello.AgentDisplay)
+	return Result{Text: fmt.Sprintf("Moved %s to the owner's screen. Tell the owner what to do there and wait for them. To continue afterwards, open the app again: it comes back to the agent screen.", r.Package)}, nil
 }
 
 // Stop releases the agent screen, stops the phone-side server and reports whether nothing was left behind.

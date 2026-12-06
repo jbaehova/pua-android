@@ -67,7 +67,8 @@ func (f *fakeSession) Gesture(kind string, a session.GestureArgs) (session.Resul
 func (f *fakeSession) Wait(text string, gone bool, timeoutMs int, display string) (session.Result, error) {
 	return f.answer("wait " + text + " " + display)
 }
-func (f *fakeSession) Apps() (session.Result, error) { return f.answer("apps") }
+func (f *fakeSession) Apps() (session.Result, error)    { return f.answer("apps") }
+func (f *fakeSession) Handoff() (session.Result, error) { return f.answer("handoff") }
 func (f *fakeSession) Stop() bool {
 	f.stopped++
 	return true
@@ -146,7 +147,7 @@ func TestListTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"observe", "open", "act", "batch", "press", "gesture", "wait", "apps"}
+	want := []string{"observe", "open", "act", "batch", "press", "gesture", "wait", "handoff", "apps"}
 	var got []string
 	size := 0
 	for _, tool := range res.Tools {
@@ -166,7 +167,7 @@ func TestListTools(t *testing.T) {
 		if !ok {
 			t.Errorf("%s: input schema has no properties object", tool.Name)
 		}
-		if tool.Name != "apps" {
+		if tool.Name != "apps" && tool.Name != "handoff" {
 			if _, ok := props["display"]; !ok {
 				t.Errorf("%s: no display parameter", tool.Name)
 			}
@@ -178,7 +179,7 @@ func TestListTools(t *testing.T) {
 		size += len(b)
 	}
 	// The SDK lists tools sorted by name.
-	sortedWant := []string{"act", "apps", "batch", "gesture", "observe", "open", "press", "wait"}
+	sortedWant := []string{"act", "apps", "batch", "gesture", "handoff", "observe", "open", "press", "wait"}
 	if !reflect.DeepEqual(got, want) && !reflect.DeepEqual(got, sortedWant) {
 		t.Errorf("tools = %v, want %v", got, want)
 	}
@@ -489,8 +490,8 @@ func TestStdio(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list tools: %v\n%s", err, stderr.String())
 	}
-	if len(res.Tools) != 8 {
-		t.Errorf("got %d tools over stdio, want 8", len(res.Tools))
+	if len(res.Tools) != 9 {
+		t.Errorf("got %d tools over stdio, want 9", len(res.Tools))
 	}
 	if err := cs.Close(); err != nil {
 		t.Errorf("close: %v\n%s", err, stderr.String())

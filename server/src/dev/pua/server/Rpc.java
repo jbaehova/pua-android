@@ -76,8 +76,27 @@ final class Rpc {
         }
     }
 
+    /** Set by the owner with "pause". While it is set the agent can read screens but not act. */
+    private volatile boolean paused;
+
+    private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "handoff"));
+
     Object call(String method, JSONObject p) throws Exception {
+        if (paused && ACTIONS.contains(method)) {
+            throw new RpcError("paused", "the owner paused the agent. Do nothing on the phone until the owner resumes it; tell the owner you are waiting");
+        }
         switch (method) {
+            case "pause":
+                paused = true;
+                return new JSONObject().put("paused", true);
+            case "resume":
+                paused = false;
+                return new JSONObject().put("paused", false);
+            case "handoff": {
+                String pkg = displays.handoff();
+                return new JSONObject().put("package", pkg);
+            }
             case "hello":
                 return hello();
             case "observe":
@@ -156,7 +175,8 @@ final class Rpc {
                 .put("width", size[0]).put("height", size[1]).put("dpi", size[2])
                 .put("agentDisplay", displays.agentId())
                 .put("startedAt", Main.STARTED_AT)
-                .put("build", Main.build);
+                .put("build", Main.build)
+                .put("paused", paused);
     }
 
     /** Settles after an action and returns the new screen with the action's details. */
@@ -219,7 +239,11 @@ final class Rpc {
                 done.timeoutMs = OPEN_TIMEOUT_MS;
                 JSONObject r = displays.open(p.getString("target"), d);
                 String pkg = r.optString("package", "");
-                if (!pkg.isEmpty() && !automation.waitForWindow(pkg, d, OPEN_TIMEOUT_MS)) r.put("windowTimedOut", true);
+                if (!pkg.isEmpty() && !automation.waitForWindow(pkg, d, OPEN_TIMEOUT_MS)) {
+                    r.put("windowTimedOut", true);
+                    // Some apps refuse other displays and come up on the owner's screen instead.
+                    if (d != 0 && displays.displayOfPackage(pkg) == 0) r.put("openedOnMain", true);
+                }
                 for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) {
                     String k = it.next();
                     done.info.put(k, r.get(k));

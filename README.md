@@ -108,7 +108,7 @@ pua-android help                   # every command
 
 ## MCP tools
 
-Eight tools, with short definitions, so they cost little context in every model call.
+Nine tools, with short definitions, so they cost little context in every model call.
 
 | Tool | What it does |
 | --- | --- |
@@ -119,9 +119,16 @@ Eight tools, with short definitions, so they cost little context in every model 
 | `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
 | `wait` | Wait until text appears or disappears |
 | `batch` | Run up to 30 steps in order in one call, then answer once |
+| `handoff` | Move the agent screen's app to your own screen, for a step only you can do (login, payment, a one-time code) |
 | `apps` | List installed apps |
 
 Every action waits for the screen to settle and answers with only what changed, so the agent rarely needs a separate read. App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and a miss answers with the closest matches.
+
+## You stay in control
+
+- `pua-android pause` stops the agent from acting at once. It can still read screens. `pua-android resume` lets it continue.
+- When a step needs you, the agent calls `handoff`: the app moves from its hidden screen to yours. When you are done, the agent opens the app again and continues in the same place.
+- `pua-android stop` ends the session and removes the hidden screen.
 
 ## Limits you set
 

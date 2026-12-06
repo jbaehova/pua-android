@@ -52,6 +52,8 @@ Commands:
   batch '<json steps>'         Run steps in order, e.g. '[{"do":"tap","ref":"@e8"},{"do":"tap","label":"="}]'
   apps                         List installed apps
   screenshot <file.jpg>        Save a screenshot
+  pause / resume               Stop the agent from acting, and let it act again
+  handoff                      Move the agent screen's app to your own screen
   stop                         Release the agent screen and stop the phone-side server
   wifi [--off]                 Set up wireless debugging over USB, so the phone works without the cable
   version                      Print the version
@@ -261,6 +263,18 @@ func run(argv []string) error {
 		}
 	case "apps":
 		result, err = s.Apps()
+	case "handoff":
+		result, err = s.Handoff()
+	case "pause", "resume":
+		if _, err := p.Call(cmd, nil, 0); err != nil {
+			return err
+		}
+		if cmd == "pause" {
+			fmt.Println("Paused. The agent can still read screens but cannot act until you run: pua-android resume")
+		} else {
+			fmt.Println("Resumed. The agent can act again.")
+		}
+		return nil
 	case "screenshot":
 		var file string
 		if file, err = need(0, "a file name"); err == nil {
