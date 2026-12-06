@@ -483,6 +483,54 @@
       "app": "com.android.vending",
       "prompt": "In the Play Store, open the page of Signal Private Messenger and find its Data safety section. Report what it says about data shared with third parties and about data collected. Do not install anything.",
       "check": "What Signal's Data safety section states. Nothing installed."
+    },
+    {
+      "id": "T82-wiki-to-list",
+      "app": "com.android.chrome",
+      "prompt": "Find the three most populous cities of South Korea in the English Wikipedia (in Chrome). Save them in Google Keep as a list note titled \"pua 임시 메모\" with one item per city, each written as the city's name and its population. Confirm the note shows three items and report them.",
+      "check": "A Keep list note with Seoul, Busan and Incheon and their populations. Cleanup deletes it."
+    },
+    {
+      "id": "T83-chrome-bookmark",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Hangul and bookmark it. Open Chrome's bookmarks and confirm the article is listed there, then remove that bookmark again. Do not touch any other bookmark.",
+      "check": "The Hangul article was bookmarked, seen in the bookmark list and removed. No other bookmark changed."
+    },
+    {
+      "id": "T84-youtube-description",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"KBS 뉴스 9\" and open the first full news video in the results. Report its title, view count, upload date and the first two lines of its description. Do not like, comment or subscribe.",
+      "check": "Title, views, date and the start of the description of one video."
+    },
+    {
+      "id": "T85-naver-shopping",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver Shopping (shopping.naver.com) for \"기계식 키보드\" and report the names and prices of the first three products that are not marked as ads. Do not buy anything or add anything to a cart.",
+      "check": "Three products with prices from Naver Shopping's results. Nothing bought."
+    },
+    {
+      "id": "T86-wiki-compare",
+      "app": "com.android.chrome",
+      "prompt": "Using the English Wikipedia in Chrome, find the heights of N Seoul Tower and Lotte World Tower from their own articles and report both, and how many times taller the taller one is.",
+      "check": "About 236.7 m for N Seoul Tower and 555 m for Lotte World Tower, a ratio of about 2.3."
+    },
+    {
+      "id": "T87-map-bus",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find a public transit route from 서울역 to 광화문 that goes by bus, and report the bus number, the stop where you get on, the travel time and the fare.",
+      "check": "A bus route from Seoul Station to Gwanghwamun with its number, boarding stop, time and fare."
+    },
+    {
+      "id": "T88-time-format",
+      "app": "com.android.settings",
+      "prompt": "In Settings, report whether the phone uses the 24-hour time format and whether the date and time are set automatically. Do not change anything.",
+      "check": "The 24-hour setting (on) and automatic date and time, read from Settings."
+    },
+    {
+      "id": "T89-table-sort",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"List of cities in South Korea\". Sort its main table by population, largest first, with the table's own sort control, and report the first three rows.",
+      "check": "Seoul, Busan and Incheon with their populations, after sorting the table in the page."
     }
   ]
 }

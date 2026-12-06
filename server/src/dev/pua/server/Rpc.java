@@ -313,6 +313,7 @@ final class Rpc {
                     done.since = automation.events.now();
                 } else {
                     automation.input.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                    done.web = automation.webOnScreen();
                 }
                 return done;
             }
@@ -320,6 +321,8 @@ final class Rpc {
                 int d = display(p, true);
                 Done done = new Done(d, automation.events.now());
                 done.info.put("moved", automation.scroller.scrollScreen(d, !"up".equals(p.optString("direction", "down"))));
+                // A web page says where its elements are a little late: wait for that before reading the new view.
+                done.web = automation.webOnScreen();
                 return done;
             }
             case "key":
@@ -411,9 +414,11 @@ final class Rpc {
                 break;
             case "scroll_down":
                 done.info.put("moved", automation.scroller.scroll(ref, true));
+                done.web = automation.webOnScreen();
                 break;
             case "scroll_up":
                 done.info.put("moved", automation.scroller.scroll(ref, false));
+                done.web = automation.webOnScreen();
                 break;
             default:
                 throw new RpcError("bad_action", "unknown action " + action);

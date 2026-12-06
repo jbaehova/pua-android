@@ -140,8 +140,9 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	} else {
 		body, _ = screen.Diff(prev, &snap, s.options())
 	}
-	if r.scrolled && strings.Contains(body, noChange) && screen.Windowed(&snap) {
-		// A long web page is listed from what is in view, so after a scroll the list starts somewhere else.
+	if r.scrolled && screen.Windowed(&snap) {
+		// A long web page is listed from what is in view, so after a scroll the list starts somewhere else. A
+		// list of what changed would say next to nothing: the elements are the same, only the view moved.
 		body = screen.Format(&snap, s.options())
 	} else if r.scrolled && strings.HasSuffix(body, noChange) {
 		// A web page lists elements beyond the part in view, so scrolling it can change nothing in the list.

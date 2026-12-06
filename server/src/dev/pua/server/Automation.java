@@ -214,6 +214,9 @@ final class Automation {
      * value names the app and the element, so one that turns out to stay for good can be told apart.
      */
     volatile String loading;
+    /** Whether the read before the current one found a web page on an agent screen. */
+    volatile boolean sawWeb;
+    private boolean readingWeb;
     /** Loading indicators that were still there after a wait: they are part of the screen, not a sign of loading. */
     final java.util.Set<String> stuckLoading = new java.util.HashSet<>();
 
@@ -222,6 +225,11 @@ final class Automation {
 
     private static final java.util.regex.Pattern LOADING_WRAPPER =
             java.util.regex.Pattern.compile("(?i)(container|layout|wrapper|holder|frame|stub)");
+
+    /** Whether the last read of an agent screen had a web page on it. */
+    boolean webOnScreen() {
+        return readingWeb || sawWeb;
+    }
 
     /** A spinner without a value, or an element whose id says it is one. A bar with a value (a download) is not. */
     private static String loadingKey(AccessibilityNodeInfo n) {
@@ -243,6 +251,9 @@ final class Automation {
         clearCache();
         emptyWebViews.clear();
         loading = null;
+        boolean hadWeb = readingWeb;
+        readingWeb = false;
+        sawWeb = hadWeb;
         JSONArray windows = new JSONArray();
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         int visited = 0;
@@ -307,6 +318,7 @@ final class Automation {
         // A web page's blocks (paragraphs, headings, table cells, list items) mostly have no text of their own and
         // are not kept, but where one starts and ends is what separates one paragraph from the next.
         String web = webRole(n);
+        if (web != null && display != 0) readingWeb = true;
         boolean block = web != null && !INLINE_WEB.contains(web);
         if (block) blockSeq++;
         if (keep) {
