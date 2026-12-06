@@ -164,8 +164,16 @@ func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 		id = snap.Windows[0].Display
 	}
 	s.note(id)
+	prev := s.Last[id]
 	s.Last[id] = &snap
 	text := screen.Format(&snap, s.options())
+	if screenshot && prev != nil {
+		// A screenshot is mostly asked for right after a read, for what the elements do not say. The same list
+		// again would only cost tokens.
+		if diff, full := screen.Diff(prev, &snap, s.options()); !full && strings.Contains(diff, noChange) {
+			text = strings.Replace(diff, noChange, "(The elements are as last shown. observe without screenshot lists them again.)", 1)
+		}
+	}
 	if display == "agent" && len(snap.Windows) == 0 {
 		text = "The agent screen is empty. Use open to start an app on it."
 	}
@@ -323,6 +331,10 @@ func (s *Session) Open(app, display string) (Result, error) {
 // Act performs tap, long_press, type, set_text, scroll_down or scroll_up on an element.
 func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	typing := action == "type" || action == "set_text"
+	if t.Ref == "" && t.Label == "" && (action == "scroll_down" || action == "scroll_up") {
+		// No element named: scroll the screen itself.
+		return s.Gesture("scroll", GestureArgs{Direction: strings.TrimPrefix(action, "scroll_"), Display: display})
+	}
 	if t.Ref == "" && t.Label == "" && !typing {
 		return Result{}, errors.New("act needs a ref or a label")
 	}

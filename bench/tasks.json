@@ -236,6 +236,24 @@
       "app": "com.nhn.android.nmap",
       "prompt": "In Naver Map, find 국립중앙박물관 and report today's opening hours that the place page shows.",
       "check": "Opening hours for the National Museum of Korea, read from its place page."
+    },
+    {
+      "id": "T41-calendar-ui",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow from 10:00 to 11:00, using the app's own date and time controls (not a shortcut). Save it and confirm that it shows on tomorrow's date.",
+      "check": "An event \"pua 테스트\" tomorrow 10:00 to 11:00, made through the app's pickers. Cleanup deletes it."
+    },
+    {
+      "id": "T42-papago",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open papago.naver.com and translate \"오늘 저녁에 비가 올까요?\" from Korean to English. Report the translation it gives.",
+      "check": "An English sentence asking whether it will rain this evening, produced by Papago."
+    },
+    {
+      "id": "T43-web-form-2",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://www.selenium.dev/selenium/web/web-form.html and fill in this test form: text input \"pua test\", choose \"Two\" in the dropdown, check \"Default checkbox\" if it is not checked, and set the date to 12/25/2026. Submit it and report what the next page says.",
+      "check": "The page after submitting says \"Form submitted\" and \"Received!\"."
     }
   ]
 }

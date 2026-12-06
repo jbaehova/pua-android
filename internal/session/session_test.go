@@ -254,6 +254,40 @@ func TestGestureTakesElementsInsteadOfCoordinates(t *testing.T) {
 	}
 }
 
+func TestScreenshotDoesNotRepeatAnUnchangedList(t *testing.T) {
+	same := `{"windows":[` + window(nodeSave) + `]}`
+	s, _ := newSession(t, map[string]string{"observe": same, "screenshot": `{"display":7,"jpeg":"/9j/","width":720,"height":1560,"screenWidth":1080,"screenHeight":2340}`})
+	first, err := s.Observe("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, first.Text, `@e1 button "Save"`, "Screenshot 720x1560")
+	second, err := s.Observe("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, second.Text, "The elements are as last shown", "Screenshot 720x1560")
+	if strings.Contains(second.Text, `button "Save"`) {
+		t.Errorf("the unchanged list was repeated: %s", second.Text)
+	}
+	// Without a screenshot the list always comes in full.
+	third, _ := s.Observe("", false)
+	mustContain(t, third.Text, `@e1 button "Save"`)
+}
+
+func TestScrollWithoutATargetScrollsTheScreen(t *testing.T) {
+	s, f := newSession(t, map[string]string{"scroll": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"moved":true}`})
+	if _, err := s.Act(Target{}, "scroll_up", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.last("scroll"); p["direction"] != "up" {
+		t.Errorf("scroll params = %v", p)
+	}
+	if _, err := s.Act(Target{}, "tap", "", ""); err == nil {
+		t.Error("a tap without a target was accepted")
+	}
+}
+
 func TestWaitSaysWhetherTheTextCame(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"timedOut":true,"waitedMs":3050}`})
 	r, err := s.Wait("Saved", false, 3000, "")

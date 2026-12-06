@@ -677,6 +677,8 @@ final class Rpc {
         JSONArray windows = screen.optJSONArray("windows");
         if (windows == null) return false;
         for (int i = 0; i < windows.length(); i++) {
+            // The window's title is shown to the agent too (a web page's title, a dialog's), so it counts.
+            if (windows.optJSONObject(i).optString("title").contains(text)) return true;
             JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
             if (nodes == null) continue;
             for (int j = 0; j < nodes.length(); j++) {
