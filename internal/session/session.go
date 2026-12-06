@@ -57,6 +57,7 @@ type settled struct {
 	screen.Snapshot
 	Display             int          `json:"display"`
 	SettledMs           *int         `json:"settledMs"`
+	StillChanging       bool         `json:"stillChanging"`
 	Via                 string       `json:"via"`
 	TextVia             string       `json:"textVia"`
 	Ref                 int          `json:"ref"`
@@ -65,10 +66,13 @@ type settled struct {
 	AudioNote           string       `json:"audioNote"`
 	Package             string       `json:"package"`
 	OpenedOnMain        bool         `json:"openedOnMain"`
+	UnknownSettingsPage string       `json:"unknownSettingsPage"`
 	TimedOut            bool         `json:"timedOut"`
 	WaitedMs            int          `json:"waitedMs"`
 	Steps               []stepResult `json:"steps"`
 	StoppedAt           int          `json:"stoppedAt"`
+	// scrolled is set by the caller when the action scrolled the screen.
+	scrolled bool
 }
 
 type stepResult struct {
@@ -115,6 +119,9 @@ func (s *Session) note(display int) {
 	}
 }
 
+// noChange is how screen.Diff ends when nothing differs.
+const noChange = "(no visible change)"
+
 // changed records the new screen and renders it as a diff against the previous one.
 func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	s.note(r.Display)
@@ -127,9 +134,17 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	} else {
 		body, _ = screen.Diff(prev, &snap, s.options())
 	}
+	if r.scrolled && strings.HasSuffix(body, noChange) {
+		// A web page lists elements beyond the part in view, so scrolling it can change nothing in the list.
+		body = strings.TrimSuffix(body, noChange) + "(scrolled; what is in view now was already listed, as web pages list more than the part in view)"
+	}
 	timing := ""
 	if r.SettledMs != nil {
 		timing = fmt.Sprintf(" (settled in %d ms)", *r.SettledMs)
+		if r.StillChanging {
+			// A stopwatch, a countdown or a video never goes quiet: say so instead of calling it settled.
+			timing = fmt.Sprintf(" (read after %d ms; the screen keeps updating)", *r.SettledMs)
+		}
 	}
 	return Result{Text: preface + timing + "\n" + body}
 }
@@ -215,13 +230,16 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 	// Lists recycle their row views, so after a scroll the same ref can carry another row's text. What was
 	// already shown is therefore tracked by content, and by ref only for elements without any text.
 	seen := map[string]bool{}
+	// A web page does not recycle anything: its elements keep their refs, and its text repeats words ("and",
+	// a comma) that must not be dropped the second time. So inside a web page, ref alone decides.
 	key := func(n screen.Node) string {
-		if n.Text == "" && n.Desc == "" && n.Hint == "" {
+		if n.Web || (n.Text == "" && n.Desc == "" && n.Hint == "") {
 			return fmt.Sprintf("ref:%d", n.Ref)
 		}
 		return n.Role + "\x00" + n.Text + "\x00" + n.Desc + "\x00" + n.Hint
 	}
 	for _, w := range r.Windows {
+		screen.MarkWeb(w.Nodes)
 		for _, n := range w.Nodes {
 			seen[key(n)] = true
 		}
@@ -235,16 +253,17 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 			if w.Type != "app" {
 				continue
 			}
+			screen.MarkWeb(w.Nodes)
+			var fresh []screen.Node
 			for _, n := range w.Nodes {
 				if seen[key(n)] {
 					continue
 				}
 				seen[key(n)] = true
-				depth := n.Depth
-				if depth > 10 {
-					depth = 10
-				}
-				b.WriteString("\n" + strings.Repeat(" ", depth) + screen.NodeLine(n, s.Coords))
+				fresh = append(fresh, n)
+			}
+			for _, l := range screen.Lines(fresh, s.Coords) {
+				b.WriteString("\n" + l)
 			}
 		}
 	}
@@ -281,6 +300,9 @@ func (s *Session) Open(app, display string) (Result, error) {
 		where = "main screen"
 	}
 	preface := fmt.Sprintf("Opened %s on the %s.", app, where)
+	if r.UnknownSettingsPage != "" {
+		preface = fmt.Sprintf("There is no direct page %s, so Settings was opened on the %s at its first page. Find the setting from here (act with a label and scroll). Direct pages: %s.", app, where, r.UnknownSettingsPage)
+	}
 	if r.MovedFromMainScreen {
 		preface += " This app's existing task was moved from the owner's screen. It goes back, out of sight, when the session ends."
 	}
@@ -330,6 +352,7 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	if r.Via == "tap" {
 		via = " (by tapping its center)"
 	}
+	r.scrolled = (action == "scroll_down" || action == "scroll_up") && (r.Moved == nil || *r.Moved)
 	preface := fmt.Sprintf("Did %s @e%d%s.", what, r.Ref, via)
 	if r.TextVia == "set" {
 		preface += " " + setTextWarning
@@ -360,6 +383,11 @@ func (s *Session) Batch(steps []map[string]any, display string) (Result, error) 
 		preface = fmt.Sprintf("Stopped at step %d of %d (%s): %s. Steps before it ran.", r.StoppedAt, len(steps), failed.Do, failed.Error)
 	} else {
 		preface = fmt.Sprintf("Ran %d steps.", len(steps))
+	}
+	for _, st := range r.Steps {
+		if st.OK && (strings.HasPrefix(st.Do, "scroll") || st.Do == "swipe") {
+			r.scrolled = true
+		}
 	}
 	var notes []string
 	for _, st := range r.Steps {
@@ -457,6 +485,7 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 	if kind == "scroll" && r.Moved != nil && !*r.Moved {
 		return s.changed(&r, fmt.Sprintf("Scrolled %s, but nothing moved (end of the list).", params["direction"]), false), nil
 	}
+	r.scrolled = kind == "scroll" || kind == "swipe"
 	at := ""
 	if a.X != nil && a.Y != nil {
 		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
@@ -469,6 +498,9 @@ func (s *Session) Wait(text string, gone bool, timeoutMs int, display string) (R
 	display = disp(display)
 	if timeoutMs <= 0 {
 		timeoutMs = 10_000
+		if text == "" {
+			timeoutMs = 1000
+		}
 	}
 	var r settled
 	r.Display = -1
@@ -491,6 +523,9 @@ func (s *Session) Wait(text string, gone bool, timeoutMs int, display string) (R
 	preface := fmt.Sprintf("%s %s after %d ms.", quote(text), verb, r.WaitedMs)
 	if r.TimedOut {
 		preface = fmt.Sprintf("%s has not %s after %d ms.", quote(text), verb, r.WaitedMs)
+	}
+	if text == "" {
+		preface = fmt.Sprintf("Paused for %d ms.", r.WaitedMs)
 	}
 	// The wait itself is the settling, so the settle time of 0 is not worth showing.
 	r.SettledMs = nil

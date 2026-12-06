@@ -306,7 +306,7 @@ func TestInvalidArguments(t *testing.T) {
 		{"press", map[string]any{}, "key is required"},
 		{"gesture", map[string]any{"type": "wave"}, "type must be one of"},
 		{"gesture", map[string]any{"type": "tap", "x": "left"}, "invalid arguments"},
-		{"wait", map[string]any{}, "text is required"},
+		{"wait", map[string]any{}, "give text to wait for"},
 		{"batch", map[string]any{"steps": []any{}}, "steps is required"},
 		{"batch", map[string]any{"steps": []map[string]any{{"ref": "@e1"}}}, "step 1: do is required"},
 		{"batch", map[string]any{"steps": make([]map[string]any, 31)}, "at most 30 steps"},

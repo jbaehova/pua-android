@@ -22,6 +22,7 @@ import (
 const instructions = `pua-android controls the owner's Android phone.
 Apps you open run on the agent screen, a hidden display, so the owner can keep using the phone. Use display "main" only to read or act on what the owner sees.
 Start with open or observe. Act on elements by ref (@e12) with act; every action returns only what changed. When you already know several steps, send them together with batch. Use gesture with coordinates only when no element fits.
+Web pages come as lines of text: {@e12 words} is a link or button with its ref, and | separates items.
 Never pay, buy, send messages to other people or change security settings unless the owner asked for that exact action. pua-android also refuses payment, order and transfer buttons, sending outside chats the owner allowed, password fields and banking apps; when it says a step needs the owner, stop and tell the owner.
 If an app does not take your input, say so instead of reaching the goal through another app or an assistant such as Gemini.
 Links open an app straight at a result, which saves typing: nmap://search?query=PLACE&appname=pua-android (Naver Map), https://www.youtube.com/results?search_query=WORDS (YouTube), coupang://search?q=WORDS (Coupang).`
@@ -231,7 +232,7 @@ func tools() []tool {
 			name: "batch",
 			description: "Run up to 30 steps in order in one call, then return what changed. Use it when you know the next steps, " +
 				"e.g. fill fields then tap Save. A step can name an element by label even if it only appears after an earlier step. " +
-				"Stops at the first failing step.",
+				"Stops at the first failing step. A wait step without text pauses for timeoutMs, counted from the step before it.",
 			schema: objectSchema(`"steps":{"type":"array","minItems":1,"maxItems":30,"items":{"type":"object","properties":{`+
 				`"do":`+enumSchema(stepKinds)+`,`+
 				`"ref":{"type":"string"},"label":{"type":"string"},"scroll":{"type":"boolean"},`+
@@ -256,10 +257,11 @@ func tools() []tool {
 			call:   callGesture,
 		},
 		{
-			name:        "wait",
-			description: "Wait until text appears on screen, or disappears with gone. Default timeout 10000 ms.",
-			schema:      objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":`+intProp+`,`+displayProp, "text"),
-			call:        callWait,
+			name: "wait",
+			description: "Wait until text appears on screen, or disappears with gone. Default timeout 10000 ms. " +
+				"Without text, pause for timeoutMs (at most 10000).",
+			schema: objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":` + intProp + `,` + displayProp),
+			call:   callWait,
 		},
 		{
 			name: "handoff",
@@ -520,8 +522,8 @@ func callWait(h *handler, args json.RawMessage) *mcp.CallToolResult {
 	if err != nil {
 		return invalid(err)
 	}
-	if a.Text == "" {
-		return invalid(errors.New("text is required: the text to wait for"))
+	if a.Text == "" && a.TimeoutMs == nil {
+		return invalid(errors.New("give text to wait for, or timeoutMs alone to pause"))
 	}
 	timeout := 0
 	if a.TimeoutMs != nil {

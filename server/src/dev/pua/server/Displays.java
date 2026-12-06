@@ -251,6 +251,17 @@ final class Displays {
         return false;
     }
 
+    /** Whether the phone is locked. Touches on any display are dropped while it is. */
+    static boolean keyguardLocked() {
+        try {
+            IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window");
+            Object wm = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+            return (boolean) wm.getClass().getMethod("isKeyguardLocked").invoke(wm);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static void setImePolicy(int display, int policy) throws Exception {
         IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window");
         Object wm = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
@@ -343,6 +354,15 @@ final class Displays {
             {"airplane", "android.settings.AIRPLANE_MODE_SETTINGS"},
             {"data", "android.settings.DATA_USAGE_SETTINGS"},
             {"nfc", "android.settings.NFC_SETTINGS"},
+            {"about", "android.settings.DEVICE_INFO_SETTINGS"},
+            {"update", "android.settings.SYSTEM_UPDATE_SETTINGS"},
+            {"keyboard", "android.settings.INPUT_METHOD_SETTINGS"},
+            {"privacy", "android.settings.PRIVACY_SETTINGS"},
+            {"dnd", "android.settings.ZEN_MODE_SETTINGS"},
+            {"vpn", "android.settings.VPN_SETTINGS"},
+            {"hotspot", "android.settings.TETHER_SETTINGS"},
+            {"accounts", "android.settings.SYNC_SETTINGS"},
+            {"default-apps", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS"},
     };
 
     static String settingsAction(String target) {
@@ -537,7 +557,9 @@ final class Displays {
         String pkg = null;
         String settings = settingsAction(target);
         if (target.trim().toLowerCase(Locale.ROOT).startsWith("settings:") && settings == null) {
-            throw new RpcError("unknown_settings_page", "unknown settings page. Known pages: " + settingsPages());
+            // No direct page by that name: open Settings itself, so the agent can go on from there in the same call.
+            result.put("unknownSettingsPage", settingsPages());
+            target = "com.android.settings";
         }
         boolean urlOpen = false;
         List<String> shortcut = shortcut(target);

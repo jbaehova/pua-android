@@ -4,6 +4,7 @@ package screen
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -22,6 +23,11 @@ type Node struct {
 	Y     int    `json:"y"`
 	W     int    `json:"w"`
 	H     int    `json:"h"`
+	// Break marks the first element of a block of a web page (a paragraph, a heading, a table cell): text is
+	// not joined across it.
+	Break bool `json:"brk,omitempty"`
+	// Web is set by MarkWeb for elements inside a web page.
+	Web bool `json:"-"`
 }
 
 // Window is one window of a snapshot.
@@ -79,11 +85,15 @@ var roles = map[string]string{
 	"Spinner":                   "dropdown",
 	"NumberPicker":              "picker",
 	"TabWidget":                 "tabs",
+	// Set by the phone-side server for elements of web pages.
+	"Heading": "heading",
+	"Link":    "link",
 }
 
 // actionable roles are tappable by nature, so a "tap" flag on them would be noise.
 var actionable = map[string]bool{
 	"button": true, "checkbox": true, "switch": true, "toggle": true, "radio": true, "checkitem": true, "input": true,
+	"link": true,
 }
 
 func role(class string) string {
@@ -131,6 +141,18 @@ func clip(s string, max int) string {
 	return t
 }
 
+// clipLine cuts an already rendered line to max characters with "…".
+func clipLine(s string, max int) string {
+	n := 0
+	for i := range s {
+		if n == max {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
+}
+
 // quote writes s as a JSON string the way JavaScript's JSON.stringify does: only quotes, backslashes and control
 // characters are escaped, so Korean text and characters such as < and & stay readable.
 func quote(s string) string {
@@ -165,6 +187,319 @@ func quote(s string) string {
 	return b.String()
 }
 
+// labelLimit is how many characters of a label are shown. Plain text is what agents read (an article, a
+// message, a review), so it gets room. Labels of controls stay short.
+func labelLimit(role, flags string) int {
+	if role == "text" && !strings.ContainsAny(flags, "cle") {
+		return 500
+	}
+	return 100
+}
+
+// squeeze removes all whitespace, for comparing a label with the texts it was put together from.
+func squeeze(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if !isSpace(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// labelOf is what an element is called: its text, or else its description.
+func labelOf(n Node) string {
+	if n.Text != "" {
+		return n.Text
+	}
+	return n.Desc
+}
+
+// madeOf reports whether label is nothing but labels of the given descendants, in their order.
+func madeOf(label string, descendants []Node) bool {
+	rest := squeeze(label)
+	for _, d := range descendants {
+		if rest == "" {
+			break
+		}
+		if l := squeeze(labelOf(d)); l != "" && strings.HasPrefix(rest, l) {
+			rest = rest[len(l):]
+		}
+	}
+	return rest == ""
+}
+
+// shown returns the elements that get a line. It leaves out what only repeats its surroundings:
+//   - a container that does nothing itself and whose label is just its contents read out, as web pages give
+//     every table cell, figure and paragraph;
+//   - what is inside an element whose label is just that content joined, such as a link's own text.
+//
+// Each of these costs a line without telling the agent anything.
+func shown(nodes []Node) []Node {
+	var out []Node
+	// Ends of the left-out containers we are inside of. Their contents move up a level, and stay a block of
+	// their own.
+	var open []int
+	breakNext := false
+	for i := 0; i < len(nodes); i++ {
+		for len(open) > 0 && open[len(open)-1] <= i {
+			open = open[:len(open)-1]
+			breakNext = true
+		}
+		p := nodes[i]
+		keep := func() {
+			p.Depth -= len(open)
+			p.Break = p.Break || breakNext
+			breakNext = false
+			out = append(out, p)
+		}
+		label := labelOf(p)
+		end := i + 1
+		for end < len(nodes) && nodes[end].Depth > p.Depth {
+			end++
+		}
+		if label == "" || end == i+1 {
+			keep()
+			continue
+		}
+		if p.Flags == "" && p.Hint == "" && madeOf(label, nodes[i+1:end]) {
+			open = append(open, end)
+			breakNext = true
+			continue
+		}
+		keep()
+		if len(label) > 300 {
+			continue
+		}
+		// Everything inside only repeats the label, and there is at most one thing to tap in there (the same
+		// target as the element itself): the element's own line says it all.
+		var joined strings.Builder
+		repeats, taps, same := true, 0, true
+		for k := i + 1; k < end && repeats; k++ {
+			c := nodes[k]
+			switch role(c.Role) {
+			case "text", "image", "group", "link", "heading":
+			default:
+				repeats = false
+			}
+			if c.Hint != "" || !subset(c.Flags, p.Flags) || (c.Text != "" && c.Desc != "" && c.Desc != c.Text) {
+				repeats = false
+			}
+			if strings.Contains(c.Flags, "c") {
+				taps++
+			}
+			if k+1 >= end || nodes[k+1].Depth <= c.Depth {
+				joined.WriteString(labelOf(c))
+				same = same && squeeze(labelOf(c)) == squeeze(label)
+			}
+		}
+		// Either the contents joined make the label, or each of them is the label once more.
+		if repeats && taps <= 1 && (same || squeeze(joined.String()) == squeeze(label)) {
+			i = end - 1
+		}
+	}
+	return out
+}
+
+// MarkWeb sets Web on the elements that are inside a web page. render works this out by itself for a whole
+// window. Callers that pass on only some of a window's elements mark them first, while the page's root is still
+// in the list.
+func MarkWeb(nodes []Node) {
+	webDepth := -1
+	for i := range nodes {
+		if webDepth >= 0 && nodes[i].Depth <= webDepth {
+			webDepth = -1
+		}
+		if webDepth >= 0 {
+			nodes[i].Web = true
+		} else if role(nodes[i].Role) == "web" {
+			webDepth = nodes[i].Depth
+		}
+	}
+}
+
+// line is one line of output: an element, or a run of web text put together.
+type line struct {
+	ref   int
+	depth int
+	text  string
+}
+
+// proseLimit is how long a line of joined web text may get before it ends at the next end of a sentence. At
+// twice that it ends wherever it is. Pages that mark their paragraphs rarely get there.
+const proseLimit = 600
+
+// Short blocks of a web page that follow each other (table cells, menu entries, the hours of a forecast) share
+// a line, separated by " | ", up to packLimit characters. A block longer than packShort keeps its own line.
+const (
+	packShort = 80
+	packLimit = 300
+)
+
+// piece classifies an element of a web page for joining: 't' for plain text, 'l' for a short link or other
+// tappable words, 0 for anything that keeps its own line.
+func piece(n Node, leaf bool) byte {
+	if !n.Web || !leaf || n.Hint != "" {
+		return 0
+	}
+	r := role(n.Role)
+	label := labelOf(n)
+	if label == "" || (n.Text != "" && n.Desc != "" && n.Desc != n.Text) {
+		return 0
+	}
+	if (r == "text" || r == "group") && n.Flags == "" {
+		return 't'
+	}
+	if (r == "link" || r == "text" || r == "group") && n.Flags == "c" && len(label) <= 120 && !fileName.MatchString(label) {
+		return 'l'
+	}
+	return 0
+}
+
+// fileName matches labels that are a picture's file name, as links around unnamed pictures have.
+var fileName = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|svg|webp)(\?|$)`)
+
+// segment is an element with a line of its own, or the joined text of one block of a web page.
+type segment struct {
+	first  Node
+	prose  string
+	pieces int
+}
+
+// render turns a window's elements into lines. What only repeats its surroundings is left out (see shown).
+// Inside a web page, text and the links in it are joined into lines of prose, with each link written as
+// {@e12 its words}, and short blocks in a row share a line: a paragraph with ten links is one line instead of
+// twenty, and so is a menu or a table row.
+func render(nodes []Node, coords bool) []line {
+	MarkWeb(nodes)
+	list := shown(nodes)
+	indent := func(n Node) int {
+		if n.Depth > 10 {
+			return 10
+		}
+		if n.Depth < 0 {
+			return 0
+		}
+		return n.Depth
+	}
+	kinds := make([]byte, len(list))
+	if !coords {
+		for i, n := range list {
+			leaf := i+1 >= len(list) || list[i+1].Depth <= n.Depth
+			kinds[i] = piece(n, leaf)
+		}
+	}
+
+	// First the blocks: runs of text and links at one depth, up to where the page starts a new block.
+	var segments []segment
+	for i := 0; i < len(list); {
+		n := list[i]
+		if kinds[i] == 0 {
+			segments = append(segments, segment{first: n})
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(list) && kinds[j] != 0 && list[j].Depth == n.Depth && !list[j].Break {
+			j++
+		}
+		var b strings.Builder
+		first, count, length := i, 0, 0
+		sentenceEnd := false
+		flush := func() {
+			if b.Len() > 0 {
+				segments = append(segments, segment{first: list[first], prose: b.String(), pieces: count})
+				b.Reset()
+				count, length = 0, 0
+			}
+		}
+		for k := i; k < j; k++ {
+			c := list[k]
+			word := clip(labelOf(c), labelLimit(role(c.Role), c.Flags))
+			if length >= 2*proseLimit || (length >= proseLimit && sentenceEnd) {
+				flush()
+			}
+			sentenceEnd = strings.HasSuffix(word, ".") || strings.HasSuffix(word, "?") || strings.HasSuffix(word, "!")
+			if b.Len() == 0 {
+				first = k
+			} else if !closesUp(word) {
+				b.WriteByte(' ')
+			}
+			if kinds[k] == 'l' {
+				word = "{@e" + strconv.Itoa(c.Ref) + " " + word + "}"
+			}
+			b.WriteString(word)
+			count++
+			length += len([]rune(word)) + 1
+		}
+		flush()
+		i = j
+	}
+
+	// Then the lines: short blocks that follow each other share one.
+	var out []line
+	for i := 0; i < len(segments); {
+		s := segments[i]
+		if s.prose == "" {
+			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+			i++
+			continue
+		}
+		text, pieces := s.prose, s.pieces
+		j := i + 1
+		for packable(s.prose) && j < len(segments) {
+			next := segments[j]
+			if !packable(next.prose) || next.first.Depth != s.first.Depth || len([]rune(text))+len([]rune(next.prose)) > packLimit {
+				break
+			}
+			text += " | " + next.prose
+			pieces += next.pieces
+			j++
+		}
+		if pieces == 1 {
+			// One piece alone is an ordinary element.
+			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+		} else {
+			out = append(out, line{s.first.Ref, indent(s.first), "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(text)})
+		}
+		i = j
+	}
+	return out
+}
+
+// packable reports whether a block's text is an item that can share a line: short, and not a sentence.
+func packable(prose string) bool {
+	if prose == "" || len([]rune(prose)) > packShort {
+		return false
+	}
+	return !strings.HasSuffix(prose, ".") && !strings.HasSuffix(prose, "?") && !strings.HasSuffix(prose, "!")
+}
+
+// closesUp reports whether a piece of text attaches to the one before it without a space.
+func closesUp(word string) bool {
+	return word != "" && strings.ContainsRune(",.;:!?)]%", rune(word[0]))
+}
+
+// Lines renders elements one per line, indented by depth.
+func Lines(nodes []Node, coords bool) []string {
+	rendered := render(nodes, coords)
+	out := make([]string, len(rendered))
+	for i, l := range rendered {
+		out[i] = strings.Repeat(" ", l.depth) + l.text
+	}
+	return out
+}
+
+// subset reports whether every flag in a is also in b.
+func subset(a, b string) bool {
+	for _, f := range a {
+		if !strings.ContainsRune(b, f) {
+			return false
+		}
+	}
+	return true
+}
+
 // NodeLine renders one element without indentation: the unit Diff compares.
 func NodeLine(n Node, coords bool) string {
 	r := role(n.Role)
@@ -174,7 +509,7 @@ func NodeLine(n Node, coords bool) string {
 		label = n.Desc
 	}
 	if label != "" {
-		parts = append(parts, quote(clip(label, 100)))
+		parts = append(parts, quote(clip(label, labelLimit(r, n.Flags))))
 	}
 	if n.Text != "" && n.Desc != "" && n.Desc != n.Text {
 		parts = append(parts, "desc="+quote(clip(n.Desc, 60)))
@@ -294,16 +629,7 @@ func Format(s *Snapshot, o Options) string {
 		if w.Type == "keyboard" {
 			continue
 		}
-		for _, n := range w.Nodes {
-			indent := n.Depth
-			if indent > 10 {
-				indent = 10
-			}
-			if indent < 0 {
-				indent = 0
-			}
-			out = append(out, strings.Repeat(" ", indent)+NodeLine(n, o.Coords))
-		}
+		out = append(out, Lines(w.Nodes, o.Coords)...)
 	}
 	if len(out) == 0 {
 		return "(nothing on this screen)"
@@ -320,11 +646,11 @@ type lineSet struct {
 func linesOf(windows []*Window, coords bool) lineSet {
 	ls := lineSet{line: map[int]string{}}
 	for _, w := range windows {
-		for _, n := range w.Nodes {
-			if _, seen := ls.line[n.Ref]; !seen {
-				ls.order = append(ls.order, n.Ref)
+		for _, l := range render(w.Nodes, coords) {
+			if _, seen := ls.line[l.ref]; !seen {
+				ls.order = append(ls.order, l.ref)
 			}
-			ls.line[n.Ref] = NodeLine(n, coords)
+			ls.line[l.ref] = l.text
 		}
 	}
 	return ls
@@ -353,7 +679,7 @@ func Diff(prev, next *Snapshot, o Options) (text string, full bool) {
 			added = append(added, "+ "+line)
 		} else if old != line {
 			// Drop the "@e12 " prefix of the old line: the ref is already at the start of the new one.
-			changed = append(changed, "~ "+line+"  (was "+old[strings.Index(old, " ")+1:]+")")
+			changed = append(changed, "~ "+line+"  (was "+clipLine(old[strings.Index(old, " ")+1:], 160)+")")
 		}
 	}
 	for _, ref := range a.order {

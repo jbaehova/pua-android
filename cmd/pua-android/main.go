@@ -50,7 +50,7 @@ Commands:
   swipe <x1> <y1> <x2> <y2>    Swipe between two points
   double-tap <x> <y>
   zoom-in <x> <y>              Two-finger pinch around a point; zoom-out is the reverse
-  wait <text> [--gone] [--timeout MS]
+  wait [text] [--gone] [--timeout MS]
   batch '<json steps>'         Run steps in order, e.g. '[{"do":"tap","ref":"@e8"},{"do":"tap","label":"="}]'
   apps                         List installed apps
   screenshot <file.jpg>        Save a screenshot
@@ -255,10 +255,16 @@ func run(argv []string) error {
 			}
 		}
 	case "wait":
-		var text string
-		if text, err = need(0, "the text to wait for"); err == nil {
-			_, gone := a.flags["gone"]
-			timeout, _ := strconv.Atoi(a.flags["timeout"])
+		// Without text it is a plain pause of --timeout ms.
+		text := ""
+		if len(rest) > 0 {
+			text = rest[0]
+		}
+		_, gone := a.flags["gone"]
+		timeout, _ := strconv.Atoi(a.flags["timeout"])
+		if text == "" && timeout <= 0 {
+			err = errors.New("wait needs the text to wait for, or --timeout MS alone to pause")
+		} else {
 			result, err = s.Wait(text, gone, timeout, display)
 		}
 	case "batch":

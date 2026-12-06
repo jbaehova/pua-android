@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -28,8 +29,10 @@ func TestNodeLine(t *testing.T) {
 		{"unchecked checkbox", Node{Ref: 8, Role: "CheckBox", ID: "checkbox", Flags: "cx"}, false, `@e8 checkbox #checkbox [off]`},
 		{"coordinates", Node{Ref: 6, Role: "Button", Text: "7", Flags: "c", X: 161, Y: 1434}, true, `@e6 button "7" (161,1434)`},
 		{"quotes and whitespace", Node{Ref: 10, Role: "TextView", Text: "  say \"hi\"\n\tnow <b>&</b> \\ "}, false, `@e10 text "say \"hi\" now <b>&</b> \\"`},
-		{"long korean text is clipped by characters", Node{Ref: 11, Role: "TextView", Text: strings.Repeat("가", 101)}, false, `@e11 text "` + strings.Repeat("가", 100) + `…"`},
-		{"exactly one hundred characters is not clipped", Node{Ref: 11, Role: "TextView", Text: strings.Repeat("가", 100)}, false, `@e11 text "` + strings.Repeat("가", 100) + `"`},
+		{"long korean label is clipped by characters", Node{Ref: 11, Role: "Button", Text: strings.Repeat("가", 101)}, false, `@e11 button "` + strings.Repeat("가", 100) + `…"`},
+		{"exactly one hundred characters is not clipped", Node{Ref: 11, Role: "Button", Text: strings.Repeat("가", 100)}, false, `@e11 button "` + strings.Repeat("가", 100) + `"`},
+		{"plain text gets room to be read", Node{Ref: 11, Role: "TextView", Text: strings.Repeat("가", 501)}, false, `@e11 text "` + strings.Repeat("가", 500) + `…"`},
+		{"tappable text is a control, so it stays short", Node{Ref: 11, Role: "TextView", Text: strings.Repeat("가", 101), Flags: "c"}, false, `@e11 text "` + strings.Repeat("가", 100) + `…" [tap]`},
 		{"description and hint clip at sixty", Node{Ref: 13, Role: "TextView", Text: "t", Desc: strings.Repeat("나", 61), Hint: strings.Repeat("다", 61)}, false,
 			`@e13 text "t" desc="` + strings.Repeat("나", 60) + `…" hint="` + strings.Repeat("다", 60) + `…"`},
 	}
@@ -167,8 +170,191 @@ func TestParseRef(t *testing.T) {
 	}
 }
 
-// TestGolden checks the output against cases recorded from the TypeScript implementation this package replaces,
-// so the text agents see did not change with the port.
+// TestShownLeavesOutChildrenThatRepeatTheirParent covers the folding that keeps web pages short.
+func TestShownLeavesOutChildrenThatRepeatTheirParent(t *testing.T) {
+	nodes := []Node{
+		{Ref: 1, Depth: 0, Role: "WebView", Flags: "s"},
+		{Ref: 2, Depth: 1, Role: "TextView", Text: "is the"},
+		{Ref: 3, Depth: 1, Role: "View", Text: "capital", Flags: "c"},
+		{Ref: 4, Depth: 2, Role: "TextView", Text: "capital"},
+		{Ref: 5, Depth: 1, Role: "View", Desc: "[b]", Flags: "c"},
+		{Ref: 6, Depth: 2, Role: "TextView", Text: "["},
+		{Ref: 7, Depth: 2, Role: "TextView", Text: "b"},
+		{Ref: 8, Depth: 2, Role: "TextView", Text: "]"},
+		// The child says more than the parent: kept.
+		{Ref: 9, Depth: 1, Role: "View", Text: "Area", Flags: "c"},
+		{Ref: 10, Depth: 2, Role: "TextView", Text: "Area", Desc: "Area Tab 1 of 9"},
+		// The child can be tapped and the parent cannot: kept.
+		{Ref: 11, Depth: 1, Role: "View", Text: "More"},
+		{Ref: 12, Depth: 2, Role: "TextView", Text: "More", Flags: "c"},
+		// The label is not just the children joined: kept.
+		{Ref: 13, Depth: 1, Role: "View", Desc: "07:30, Every day", Flags: "c"},
+		{Ref: 14, Depth: 2, Role: "TextView", Text: "07:30"},
+		{Ref: 15, Depth: 2, Role: "TextView", Text: "Every day"},
+		// A switch among the children: kept.
+		{Ref: 16, Depth: 1, Role: "View", Text: "Wi-Fi", Flags: "c"},
+		{Ref: 17, Depth: 2, Role: "TextView", Text: "Wi-Fi"},
+		{Ref: 18, Depth: 2, Role: "Switch", Flags: "cX"},
+		// The same words one level further down, inside the one thing to tap: left out too.
+		{Ref: 19, Depth: 1, Role: "View", Text: "Deep", Flags: "cS"},
+		{Ref: 20, Depth: 2, Role: "Link", Text: "Deep", Flags: "c"},
+		{Ref: 21, Depth: 3, Role: "TextView", Text: "Deep"},
+		// The label said twice more inside: left out.
+		{Ref: 35, Depth: 1, Role: "Button", Text: "Delete", Flags: "c"},
+		{Ref: 36, Depth: 2, Role: "TextView", Text: "Delete"},
+		{Ref: 37, Depth: 2, Role: "TextView", Text: "Delete"},
+		// Two things to tap inside: kept, since they may lead to different places.
+		{Ref: 32, Depth: 1, Role: "View", Text: "Title Author", Flags: "c"},
+		{Ref: 33, Depth: 2, Role: "Link", Text: "Title", Flags: "c"},
+		{Ref: 34, Depth: 2, Role: "Link", Text: "Author", Flags: "c"},
+		// A container that does nothing and only reads out its contents goes, and the contents stay.
+		{Ref: 22, Depth: 1, Role: "View", Text: "Flag of Seoul Flag Official seal Seal"},
+		{Ref: 23, Depth: 2, Role: "View", Text: "Flag of Seoul Flag"},
+		{Ref: 24, Depth: 3, Role: "View", Desc: "Flag of Seoul", Flags: "c"},
+		{Ref: 25, Depth: 4, Role: "Image", Desc: "Flag of Seoul"},
+		{Ref: 26, Depth: 3, Role: "TextView", Text: "Flag"},
+		{Ref: 27, Depth: 2, Role: "View", Text: "Official seal Seal"},
+		{Ref: 28, Depth: 3, Role: "Image", Desc: "Official seal"},
+		{Ref: 29, Depth: 3, Role: "TextView", Text: "Seal"},
+		// It says something its contents do not: kept.
+		{Ref: 30, Depth: 1, Role: "View", Text: "Population (2026)"},
+		{Ref: 31, Depth: 2, Role: "TextView", Text: "Population"},
+	}
+	var refs []int
+	for _, n := range shown(nodes) {
+		refs = append(refs, n.Ref)
+	}
+	want := []int{1, 2, 3, 5, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 35, 32, 33, 34, 24, 26, 28, 29, 30, 31}
+	if !reflect.DeepEqual(refs, want) {
+		t.Errorf("shown refs = %v, want %v", refs, want)
+	}
+	snap := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: nodes[:5]}}}
+	got := Format(snap, Options{AgentDisplay: 2})
+	wantText := "# agent screen: com.android.chrome\n@e1 web [scroll]\n @e2 text \"is the {@e3 capital} {@e5 [b]}\""
+	if got != wantText {
+		t.Errorf("Format()\n got: %q\nwant: %q", got, wantText)
+	}
+	// A folded child that changes does not show up as a change of its own.
+	next := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: append([]Node{}, nodes[:5]...)}}}
+	if text, full := Diff(snap, next, Options{AgentDisplay: 2}); full || !strings.HasSuffix(text, "(no visible change)") {
+		t.Errorf("Diff of the same folded screen = %q, full=%v", text, full)
+	}
+}
+
+// TestWebTextIsJoinedIntoProse covers the joining of text and inline links inside a web page.
+func TestWebTextIsJoinedIntoProse(t *testing.T) {
+	link := func(ref int, words string) Node {
+		return Node{Ref: ref, Depth: 1, Role: "View", Text: words, Flags: "c"}
+	}
+	text := func(ref int, words string) Node { return Node{Ref: ref, Depth: 1, Role: "TextView", Text: words} }
+	nodes := []Node{
+		{Ref: 1, Depth: 0, Role: "WebView", Flags: "s"},
+		// A menu: links in one block.
+		link(2, "Article"),
+		link(3, "Talk"),
+		{Ref: 4, Depth: 1, Role: "Button", Text: "Search", Flags: "c"},
+		text(5, "Seoul"),
+		text(6, ", officially"),
+		link(7, "Seoul Special Metropolitan City"),
+		text(8, ", is the"),
+		link(9, "capital"),
+		text(10, "of"),
+		link(11, "South Korea"),
+		text(12, "."),
+		// An input ends the run.
+		{Ref: 13, Depth: 1, Role: "EditText", Hint: "Search Wikipedia", Flags: "ce"},
+		text(14, "Alone after the field"),
+	}
+	snap := func() *Snapshot {
+		return &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: append([]Node{}, nodes...)}}}
+	}
+	got := Format(snap(), Options{AgentDisplay: 2})
+	want := strings.Join([]string{
+		"# agent screen: com.android.chrome",
+		"@e1 web [scroll]",
+		` @e2 text "{@e2 Article} {@e3 Talk}"`,
+		` @e4 button "Search"`,
+		` @e5 text "Seoul, officially {@e7 Seoul Special Metropolitan City}, is the {@e9 capital} of {@e11 South Korea}."`,
+		` @e13 input hint="Search Wikipedia"`,
+		` @e14 text "Alone after the field"`,
+	}, "\n")
+	if got != want {
+		t.Errorf("Format()\n got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// With coordinates every element keeps its own line, since each needs its point.
+	withCoords := Format(snap(), Options{AgentDisplay: 2, Coords: true})
+	if !strings.Contains(withCoords, `@e9 group "capital" [tap] (0,0)`) {
+		t.Errorf("coords output joined the text:\n%s", withCoords)
+	}
+
+	// Outside a web page nothing is joined.
+	native := snap()
+	native.Windows[0].Nodes[0].Role = "ScrollView"
+	if out := Format(native, Options{AgentDisplay: 2}); !strings.Contains(out, ` @e9 group "capital" [tap]`) {
+		t.Errorf("native text was joined:\n%s", out)
+	}
+
+	// A block of the page (a paragraph, a table cell) starts a line of its own, and so does a heading.
+	blocks := []Node{
+		{Ref: 1, Depth: 0, Role: "WebView"},
+		{Ref: 2, Depth: 1, Role: "Heading", Text: "History"},
+		text(3, "Seoul was founded in"),
+		{Ref: 4, Depth: 1, Role: "Link", Text: "18 BC", Flags: "c"},
+		text(5, "."),
+		{Ref: 6, Depth: 1, Role: "TextView", Text: "The next paragraph", Break: true},
+		{Ref: 7, Depth: 1, Role: "Link", Text: "goes on", Flags: "c"},
+		{Ref: 8, Depth: 1, Role: "Link", Text: "960px-Seoul_%28cropped%29.jpg?utm_source=x", Flags: "c"},
+		{Ref: 9, Depth: 1, Role: "Link", Text: "Menu", Flags: "c", Break: true},
+		// Short blocks in a row share a line: the cells of a table, the hours of a forecast.
+		{Ref: 10, Depth: 1, Role: "Heading", Text: "Forecast", Break: true},
+		{Ref: 11, Depth: 1, Role: "View", Text: "21시", Break: true},
+		{Ref: 12, Depth: 1, Role: "TextView", Text: "흐림", Break: true},
+		{Ref: 13, Depth: 1, Role: "TextView", Text: "11°", Break: true},
+		{Ref: 14, Depth: 1, Role: "Link", Text: "내일", Flags: "c", Break: true},
+		{Ref: 15, Depth: 1, Role: "TextView", Text: "비", Break: true},
+		{Ref: 16, Depth: 1, Role: "TextView", Text: "A full sentence stays on a line of its own.", Break: true},
+		{Ref: 17, Depth: 1, Role: "TextView", Text: "끝", Break: true},
+	}
+	wantBlocks := []string{
+		"@e1 web",
+		` @e2 heading "History"`,
+		` @e3 text "Seoul was founded in {@e4 18 BC}."`,
+		` @e6 text "The next paragraph {@e7 goes on}"`,
+		` @e8 link "960px-Seoul_%28cropped%29.jpg?utm_source=x"`,
+		` @e9 link "Menu"`,
+		` @e10 heading "Forecast"`,
+		` @e11 text "21시 | 흐림 | 11° | {@e14 내일} | 비"`,
+		` @e16 text "A full sentence stays on a line of its own."`,
+		` @e17 text "끝"`,
+	}
+	if gotBlocks := Lines(blocks, false); !reflect.DeepEqual(gotBlocks, wantBlocks) {
+		t.Errorf("Lines()\n got:\n%s\nwant:\n%s", strings.Join(gotBlocks, "\n"), strings.Join(wantBlocks, "\n"))
+	}
+
+	// Long text starts a new line once the limit is passed, and a change shows as the changed line.
+	long := []Node{{Ref: 1, Depth: 0, Role: "WebView"}}
+	for i := 0; i < 6; i++ {
+		long = append(long, text(10+i, strings.Repeat("가", 249)+"."))
+	}
+	lines := Lines(long, false)
+	if len(lines) != 3 {
+		t.Fatalf("long prose made %d lines, want the web root and 2 lines of text:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	if !strings.HasPrefix(lines[2], " @e13 text ") {
+		t.Errorf("second prose line starts with %.20q, want the ref of its first piece", lines[2])
+	}
+	prev, next := snap(), snap()
+	next.Windows[0].Nodes[9].Text = "in"
+	diff, full := Diff(prev, next, Options{AgentDisplay: 2})
+	if full || !strings.Contains(diff, `~ @e5 text "Seoul, officially`) || !strings.Contains(diff, "{@e9 capital} in {@e11") {
+		t.Errorf("Diff() = %q, full=%v", diff, full)
+	}
+}
+
+// TestGolden checks the output against recorded cases, so the text agents see changes only on purpose. The cases
+// come from the TypeScript implementation this package replaced. To take over a deliberate change, recompute each
+// case's "want" with the new code and check the differences by hand.
 func TestGolden(t *testing.T) {
 	f, err := os.Open("testdata/golden.jsonl")
 	if err != nil {

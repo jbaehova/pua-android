@@ -124,12 +124,14 @@ Nine tools, with short definitions, so they cost little context in every model c
 | `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet |
 | `press` | Press a key such as back or enter |
 | `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
-| `wait` | Wait until text appears or disappears |
+| `wait` | Wait until text appears or disappears, or pause for a set time |
 | `batch` | Run up to 30 steps in order in one call, then answer once |
 | `handoff` | Move the agent screen's app to your own screen, for a step only you can do (login, payment, a one-time code) |
 | `apps` | List installed apps |
 
-Every action waits for the screen to settle and answers with only what changed, so the agent rarely needs a separate read. App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and a miss answers with the closest matches.
+Every action waits for the screen to settle and answers with only what changed, so the agent rarely needs a separate read. A screen that never settles, such as a running stopwatch, is read after a moment instead of waited out. App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and a miss answers with the closest matches.
+
+Web pages are read as text. A paragraph is one line with its links marked inline (`{@e41 capital}`), and short items in a row, such as a menu or a table row, share a line. An article or a search result page costs about half the tokens it would as one line per element.
 
 ## You stay in control
 
@@ -185,7 +187,7 @@ These are small samples on one phone. Run the harness on yours and open an issue
 
 - Some banking and payment apps refuse to start while USB or wireless debugging is on. This applies to every adb-based tool, and `doctor` lists the ones it knows about.
 - Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium). `doctor` finds them.
-- While the phone is locked, two things do not work: taps by coordinates, and typing text that has no keys (Korean, emoji) into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements and ASCII text work. pua-android tells the agent when text may not have been kept.
+- While the phone is locked, three things do not work: taps by coordinates, links in web pages (Chrome only follows a real touch, and Android drops touches on a locked phone), and typing text that has no keys (Korean, emoji) into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements of apps and ASCII text work. pua-android tells the agent when text may not have been kept.
 - What the agent searches for goes into your own app histories.
 - Screens without an accessibility tree (maps, games, some web views) are read from screenshots, which costs more tokens.
 - Tested on one phone so far. Reports from other models and Android versions are welcome.

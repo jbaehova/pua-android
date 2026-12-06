@@ -66,7 +66,7 @@ final class Rpc {
     /** What an action did: the display it acted on, when it started, and details for the agent. */
     private static final class Done {
         final int display;
-        final long since;
+        long since;
         final JSONObject info = new JSONObject();
         long timeoutMs = SETTLE_TIMEOUT_MS;
 
@@ -131,6 +131,8 @@ final class Rpc {
             }
             case "display":
                 return displayInfo(p);
+            case "debug_events":
+                return automation.recentEvents(p.optLong("ms", 5000));
             case "debug_borrow":
                 displays.markBorrowed(p.getInt("task"));
                 return new JSONObject().put("ok", true);
@@ -275,10 +277,12 @@ final class Rpc {
             case "click":
             case "tap":
                 via = automation.click(ref, false);
+                done.since = Math.max(done.since, automation.actedAt);
                 break;
             case "long_click":
             case "long_press":
                 via = automation.click(ref, true);
+                done.since = Math.max(done.since, automation.actedAt);
                 break;
             case "set_text":
                 done.info.put("textVia", automation.setText(ref, p.getString("text"), p.optString("method", "auto")));
@@ -410,12 +414,15 @@ final class Rpc {
     private Done waitFor(JSONObject p) throws Exception {
         int d = display(p, true);
         if (p.optString("text", "").isEmpty()) {
-            // No text to look for: a plain pause, for apps that need a moment.
-            long ms = Math.min(p.optLong("timeoutMs", 1000), 5000);
-            Done pause = new Done(d, automation.now());
+            // No text to look for: a plain pause. In a batch it counts from when the previous step acted, so
+            // "start, pause 5000, stop" lets five seconds pass between the two taps.
+            long ms = Math.min(p.optLong("timeoutMs", 1000), 10_000);
+            long now = automation.now();
+            long from = Math.min(now, p.optLong("pauseFrom", now));
+            Done pause = new Done(d, now);
             pause.timeoutMs = 0;
-            android.os.SystemClock.sleep(ms);
-            pause.info.put("found", true).put("waitedMs", ms);
+            if (from + ms > now) android.os.SystemClock.sleep(from + ms - now);
+            pause.info.put("found", true).put("paused", true).put("waitedMs", automation.now() - from);
             return pause;
         }
         String text = p.getString("text");
@@ -454,6 +461,8 @@ final class Rpc {
             JSONObject result = new JSONObject().put("step", i + 1).put("do", step.optString("do"));
             try {
                 String method = toMethod(step);
+                step.remove("pauseFrom");
+                if ("wait".equals(method) && last != null) step.put("pauseFrom", last.since);
                 Done done = perform(method, step);
                 last = done;
                 result.put("ok", true);
@@ -550,7 +559,10 @@ final class Rpc {
     /** Settles after an action that started at since, then returns the screen of the display it acted on. */
     private JSONObject settled(int display, long since, long timeoutMs) throws Exception {
         long waited = automation.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
-        return automation.observe(display).put("settledMs", waited).put("display", display);
+        boolean stillChanging = automation.stillChanging;
+        JSONObject screen = automation.observe(display).put("settledMs", waited).put("display", display);
+        if (stillChanging) screen.put("stillChanging", true);
+        return screen;
     }
 
     /**

@@ -232,6 +232,52 @@ func TestWaitSaysWhetherTheTextCame(t *testing.T) {
 	mustContain(t, r.Text, `"Saved" has not appeared after 3050 ms.`)
 }
 
+func TestScrollSaysItMovedWhenTheListDidNotChange(t *testing.T) {
+	same := `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"moved":true}`
+	s, _ := newSession(t, map[string]string{"observe": `{"windows":[` + window(nodeSave) + `]}`, "scroll": same})
+	if _, err := s.Observe("", false); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Gesture("scroll", GestureArgs{Direction: "down"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "(scrolled; what is in view now was already listed")
+	if strings.Contains(r.Text, "(no visible change)") {
+		t.Errorf("a scroll that moved was reported as no change: %s", r.Text)
+	}
+}
+
+func TestWaitWithoutTextIsAPause(t *testing.T) {
+	s, f := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"paused":true,"waitedMs":2000}`})
+	r, err := s.Wait("", false, 2000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Paused for 2000 ms.")
+	if p := f.last("wait"); p["text"] != "" || p["timeoutMs"] != float64(2000) {
+		t.Errorf("wait params = %v", p)
+	}
+}
+
+func TestActSaysWhenTheScreenKeepsUpdating(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":710,"stillChanging":true,"ref":1}`})
+	r, err := s.Act(Target{Ref: "@e1"}, "tap", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "(read after 710 ms; the screen keeps updating)")
+	if strings.Contains(r.Text, "settled in") {
+		t.Errorf("a screen that keeps updating was called settled: %s", r.Text)
+	}
+}
+
+func TestOpenFallsBackToSettingsForAnUnknownPage(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"open": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":400,"unknownSettingsPage":"settings:display, settings:wifi"}`})
+	r, _ := s.Open("settings:fonts", "")
+	mustContain(t, r.Text, "There is no direct page settings:fonts", "Settings was opened on the agent screen", "Direct pages: settings:display, settings:wifi.")
+}
+
 func TestOpenTellsAboutBorrowedTasksAndRefusals(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"open": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":400,"movedFromMainScreen":true}`})
 	r, _ := s.Open("Example", "")

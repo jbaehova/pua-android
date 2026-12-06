@@ -106,7 +106,27 @@ final class Automation {
         thread.quitSafely();
     }
 
+    // The last events, for finding out what keeps a screen from settling (debug_events).
+    private final java.util.ArrayDeque<String> recentEvents = new java.util.ArrayDeque<>();
+
+    JSONObject recentEvents(long sinceMs) throws JSONException {
+        JSONArray out = new JSONArray();
+        long from = SystemClock.uptimeMillis() - sinceMs;
+        synchronized (recentEvents) {
+            for (String line : recentEvents) {
+                if (Long.parseLong(line.substring(0, line.indexOf(' '))) >= from) out.put(line);
+            }
+        }
+        return new JSONObject().put("now", SystemClock.uptimeMillis()).put("events", out);
+    }
+
     private void onEvent(AccessibilityEvent e) {
+        synchronized (recentEvents) {
+            if (recentEvents.size() >= 400) recentEvents.removeFirst();
+            recentEvents.addLast(SystemClock.uptimeMillis() + " d" + eventDisplay(e) + " "
+                    + AccessibilityEvent.eventTypeToString(e.getEventType()) + " change=" + e.getContentChangeTypes()
+                    + " " + e.getClassName() + " " + e.getPackageName());
+        }
         switch (e.getEventType()) {
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
@@ -118,13 +138,79 @@ final class Automation {
                 lastEventAt = now;
                 lastEventByDisplay.put(display, now);
                 int type = e.getEventType();
-                if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-                    lastTransitionByDisplay.put(display, now);
+                boolean transition = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED;
+                if (transition) lastTransitionByDisplay.put(display, now);
+                synchronized (ringAt) {
+                    ringAt[ringNext] = now;
+                    ringDisplay[ringNext] = display;
+                    ringKey[ringNext] = transition ? TRANSITION : eventKey(e);
+                    ringNext = (ringNext + 1) % ringAt.length;
                 }
                 break;
             }
             default:
         }
+    }
+
+    // The last events that count for settling: when, on which display, and from which element.
+    private final long[] ringAt = new long[128];
+    private final long[] ringKey = new long[128];
+    private final int[] ringDisplay = new int[128];
+    private int ringNext;
+    private static final long TRANSITION = -1;
+    private static Method eventSourceNodeId;
+    /** How long a screen must have kept changing before it can count as ticking, and the window that is looked at. */
+    private static final long TICK_AFTER_MS = 700;
+    private static final long TICK_WINDOW_MS = 500;
+    /** Whether the last settle ended while the screen was still changing. */
+    volatile boolean stillChanging;
+
+    /** Identifies the element and kind of change behind an event. Never 0 or TRANSITION. */
+    private static long eventKey(AccessibilityEvent e) {
+        long source = 0;
+        try {
+            if (eventSourceNodeId == null) {
+                eventSourceNodeId = android.view.accessibility.AccessibilityRecord.class.getDeclaredMethod("getSourceNodeId");
+                eventSourceNodeId.setAccessible(true);
+            }
+            source = (long) eventSourceNodeId.invoke(e);
+        } catch (Throwable ignored) {
+        }
+        long h = source * 31 + e.getWindowId();
+        h = h * 31 + e.getEventType();
+        h = h * 31 + e.getContentChangeTypes();
+        return (h & 0x3fffffffffffffffL) + 1;
+    }
+
+    /**
+     * Whether the display keeps changing at a steady pace in one or two places and nowhere else: a running
+     * stopwatch, a countdown, a blinking element. Such a screen never goes quiet, and waiting longer shows nothing
+     * new. Loading content is different: it comes in bursts, from many elements, or with window transitions.
+     */
+    private boolean ticking(int display, long now) {
+        long[] at = new long[ringAt.length];
+        int count = 0;
+        long k1 = 0, k2 = 0;
+        synchronized (ringAt) {
+            for (int n = 0; n < ringAt.length; n++) {
+                int i = (ringNext + n) % ringAt.length; // oldest first
+                if (ringAt[i] == 0 || ringAt[i] < now - TICK_WINDOW_MS) continue;
+                if (display >= 0 && ringDisplay[i] != display && ringDisplay[i] != -1) continue;
+                long k = ringKey[i];
+                if (k == TRANSITION) return false;
+                if (k1 == 0 || k == k1) k1 = k;
+                else if (k2 == 0 || k == k2) k2 = k;
+                else return false;
+                at[count++] = ringAt[i];
+            }
+        }
+        if (count < 4 || now - at[0] < TICK_WINDOW_MS / 2) return false;
+        long[] gaps = new long[count];
+        for (int i = 1; i < count; i++) gaps[i - 1] = at[i] - at[i - 1];
+        gaps[count - 1] = now - at[count - 1];
+        java.util.Arrays.sort(gaps);
+        long median = Math.max(gaps[count / 2], 10);
+        return gaps[count - 1] <= 4 * median;
     }
 
     // ------------------------------------------------------------------ settle
@@ -169,6 +255,7 @@ final class Automation {
      */
     long settle(int display, long since, long quietMs, long transitionQuietMs, long firstEventMs, long timeoutMs) {
         long start = SystemClock.uptimeMillis();
+        stillChanging = false;
         while (true) {
             long now = SystemClock.uptimeMillis();
             long last = lastEvent(display);
@@ -179,10 +266,18 @@ final class Automation {
                 // After a transition, also wait transitionQuietMs from when the action returned: a synchronous
                 // key injection can return after the transition events, before the new screen has drawn its content.
                 if (now - last >= quiet && (!transitioned || now - Math.max(transition, start) >= transitionQuietMs)) break;
+                // A screen that ticks never goes quiet. Stop waiting for it once that is clear.
+                if (timeoutMs > TICK_AFTER_MS && now - start >= TICK_AFTER_MS && ticking(display, now)) {
+                    stillChanging = true;
+                    break;
+                }
             } else if (now - start >= firstEventMs) {
                 break;
             }
-            if (now - start >= timeoutMs) break;
+            if (now - start >= timeoutMs) {
+                stillChanging = last > since && timeoutMs > 0;
+                break;
+            }
             SystemClock.sleep(15);
         }
         return SystemClock.uptimeMillis() - start;
@@ -257,15 +352,44 @@ final class Automation {
         if (!n.isVisibleToUser()) return visited;
         boolean keep = isMeaningful(n);
         int childDepth = depth;
+        // A web page's blocks (paragraphs, headings, table cells, list items) mostly have no text of their own and
+        // are not kept, but where one starts and ends is what separates one paragraph from the next.
+        String web = webRole(n);
+        boolean block = web != null && !INLINE_WEB.contains(web);
+        if (block) blockSeq++;
         if (keep) {
-            out.put(describe(n, windowId, display, depth));
+            JSONObject o = describe(n, windowId, display, depth);
+            if (web != null) {
+                if ("heading".equals(web)) o.put("role", "Heading");
+                else if ("link".equals(web)) o.put("role", "Link");
+                if (blockSeq != emittedSeq) o.put("brk", true);
+            }
+            emittedSeq = blockSeq;
+            out.put(o);
             childDepth = depth + 1;
         }
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c != null) visited += walk(c, windowId, display, childDepth, out);
         }
+        if (block) blockSeq++;
         return visited;
+    }
+
+    private int blockSeq;
+    private int emittedSeq;
+
+    /** Web roles that sit inside a line of text. Every other web role starts a block of its own. */
+    private static final java.util.Set<String> INLINE_WEB = new java.util.HashSet<>(java.util.Arrays.asList(
+            "staticText", "inlineTextBox", "link", "genericContainer", "superscript", "subscript", "strong", "emphasis",
+            "mark", "code", "time", "abbr", "insertion", "deletion", "lineBreak", "ruby", "rubyAnnotation", "none"));
+
+    /** The role Chrome gives an element of a web page, or null outside web pages. */
+    private static String webRole(AccessibilityNodeInfo n) {
+        Bundle extras = n.getExtras();
+        if (extras == null) return null;
+        CharSequence role = extras.getCharSequence("AccessibilityNodeInfo.chromeRole");
+        return role == null || role.length() == 0 ? null : role.toString();
     }
 
     private static boolean isMeaningful(AccessibilityNodeInfo n) {
@@ -404,6 +528,12 @@ final class Automation {
         return e == null ? -1 : e.display;
     }
 
+    /**
+     * When the last click went in as a touch. Bringing a web element into view comes before it and makes events
+     * of its own, so settling has to count from here.
+     */
+    volatile long actedAt;
+
     /** Clicks a node, or its nearest clickable ancestor. Falls back to a tap on its center. */
     String click(int ref, boolean longClick) throws Exception {
         AccessibilityNodeInfo n = node(ref);
@@ -411,14 +541,48 @@ final class Automation {
         while (target != null && !(longClick ? target.isLongClickable() : target.isClickable())) target = target.getParent();
         AccessibilityNodeInfo checked = target != null ? target : n;
         Policy.checkTap(str(checked.getPackageName()), labelOf(checked, n), windowTexts(checked));
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        // Two cases go in as a real touch when they can. A long press: some apps finish their selection mode only
+        // when the finger lifts (Samsung Clock shows its Delete bar then), which the accessibility action never
+        // does. And anything in a web page: Chrome accepts the click action on a link and then does not follow it.
+        // Touches are dropped while the phone is locked, so then the action is what is left.
+        boolean web = webRole(n) != null;
+        if (web && r.isEmpty()) r = showOnScreen(n);
+        if ((longClick || web) && !r.isEmpty() && n.isVisibleToUser() && !Displays.keyguardLocked()
+                && topWindowAt(displayOf(ref), r.centerX(), r.centerY()) == n.getWindowId()) {
+            checkPoint(displayOf(ref), r.centerX(), r.centerY());
+            actedAt = SystemClock.uptimeMillis();
+            press(r.centerX(), r.centerY(), displayOf(ref), longClick ? 700 : 40);
+            return "touch";
+        }
         if (target != null && target.performAction(longClick ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK)) {
             return "accessibility";
         }
-        Rect r = new Rect();
-        n.getBoundsInScreen(r);
         if (longClick) press(r.centerX(), r.centerY(), displayOf(ref), 700);
         else tap(r.centerX(), r.centerY(), displayOf(ref));
         return "tap";
+    }
+
+    /**
+     * Scrolls a web page so that an element is in view, and returns where it then is. A web page lists elements
+     * beyond the part in view, with bounds squeezed flat against the edge.
+     */
+    private static Rect showOnScreen(AccessibilityNodeInfo n) {
+        Rect r = new Rect();
+        n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());
+        Rect last = new Rect();
+        long start = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - start < 1200) {
+            SystemClock.sleep(100);
+            if (!n.refresh()) break;
+            n.getBoundsInScreen(r);
+            // In view, and no longer moving.
+            if (!r.isEmpty() && r.equals(last)) return r;
+            last.set(r);
+        }
+        n.getBoundsInScreen(r);
+        return r;
     }
 
     /** Replaces the text of an editable node. */
@@ -784,19 +948,26 @@ final class Automation {
     /** Texts and positions of the first visible descendants, to tell whether a scroll moved anything. */
     private static String signature(AccessibilityNodeInfo n) {
         StringBuilder b = new StringBuilder();
-        appendSignature(n, b, new int[] {0});
+        appendSignature(n, b, new int[] {0, 0});
         return b.toString();
     }
 
+    /** count[0] is how many elements went into the signature, count[1] how many were looked at. */
     private static void appendSignature(AccessibilityNodeInfo n, StringBuilder b, int[] count) {
-        if (count[0] > 120) return;
-        for (int i = 0; i < n.getChildCount() && count[0] <= 120; i++) {
+        for (int i = 0; i < n.getChildCount(); i++) {
+            if (count[0] > 120 || count[1] > 2500) return;
             AccessibilityNodeInfo c = n.getChild(i);
             if (c == null || !c.isVisibleToUser()) continue;
-            count[0]++;
+            count[1]++;
             Rect r = new Rect();
             c.getBoundsInScreen(r);
-            b.append(c.getText()).append('@').append(r.top).append(';');
+            // A web page also lists what is scrolled out of view, squeezed flat against the edge. Those elements
+            // stay where they are however far the page moves, so only what is really in view goes in. Their
+            // children are still looked at: a page's root can be flat while its content is not.
+            if (!r.isEmpty()) {
+                count[0]++;
+                b.append(c.getText()).append('@').append(r.top).append(';');
+            }
             appendSignature(c, b, count);
         }
     }
@@ -917,6 +1088,21 @@ final class Automation {
             }
             return; // Windows are ordered top first: the first window with something under the point gets the tap.
         }
+    }
+
+    /** The id of the window that gets a touch at a point: the topmost one with something there. -1 if none. */
+    private int topWindowAt(int display, int x, int y) {
+        SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
+        List<AccessibilityWindowInfo> windows = all.get(display < 0 ? 0 : display);
+        if (windows == null) return -1;
+        for (AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null) continue;
+            List<AccessibilityNodeInfo> under = new java.util.ArrayList<>();
+            collectAt(root, x, y, under);
+            if (!under.isEmpty()) return w.getId();
+        }
+        return -1;
     }
 
     private static void collectAt(AccessibilityNodeInfo n, int x, int y, List<AccessibilityNodeInfo> out) {
