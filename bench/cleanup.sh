@@ -20,12 +20,12 @@ for round in 1 2 3 4; do
   n=$(p open "Google Keep" | ref "$KEEP_NOTES")
   [[ -z "$n" ]] && break
   p long-press "$n" > /dev/null
-  m=$(p observe | ref 'More options'); d=$(p tap "$m" | ref 'text "Delete"'); c=$(p tap "$d" | ref 'button "Delete"')
+  m=$(p observe | ref 'More options'); d=$(p tap "$m" | ref '"Delete"'); c=$(p tap "$d" | ref 'button "Delete"')
   p tap "$c" > /dev/null
   echo "keep: moved a note to Trash"
 done
 drawer=$(p observe | ref 'Open navigation drawer'); p tap "$drawer" > /dev/null
-t=$(p observe | ref 'text "Trash"'); p tap "$t" > /dev/null
+t=$(p observe | ref '"Trash"'); p tap "$t" > /dev/null
 for round in 1 2 3 4; do
   n=$(p observe | ref "$KEEP_NOTES")
   [[ -z "$n" ]] && break
@@ -45,7 +45,7 @@ for round in 1 2 3; do
   p long-press "$a" > /dev/null
   cb=$(p observe | ref 'checkbox "07:30')
   p tap "$cb" > /dev/null; p tap "$cb" > /dev/null
-  if [[ "$(p observe | grep -c 'text "1 selected"')" != "1" ]]; then echo "clock: selection is not exactly one alarm, stopping"; break; fi
+  if [[ "$(p observe | grep -c '"1 selected"')" != "1" ]]; then echo "clock: selection is not exactly one alarm, stopping"; break; fi
   del=$(p observe | ref 'button "Delete"'); p tap "$del" > /dev/null
   echo "clock: deleted the 07:30 alarm"
 done

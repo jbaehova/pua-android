@@ -242,6 +242,44 @@ func TestShownLeavesOutChildrenThatRepeatTheirParent(t *testing.T) {
 	}
 }
 
+func TestRowsOfTextsAreOneLine(t *testing.T) {
+	nodes := []Node{
+		{Ref: 1, Depth: 0, Role: "RecyclerView", Flags: "s"},
+		// A setting and its value.
+		{Ref: 2, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 3, Depth: 2, Role: "TextView", Text: "Screen mode"},
+		{Ref: 4, Depth: 2, Role: "TextView", Text: "Vivid"},
+		// A menu entry.
+		{Ref: 5, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 6, Depth: 2, Role: "TextView", Text: "Delete"},
+		// A switch in the row does something else than the row: its lines stay.
+		{Ref: 7, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 8, Depth: 2, Role: "TextView", Text: "Eye comfort shield"},
+		{Ref: 9, Depth: 2, Role: "Switch", Flags: "cx"},
+		// A row that cannot be tapped stays as it is.
+		{Ref: 10, Depth: 1, Role: "LinearLayout", ID: "header"},
+		{Ref: 11, Depth: 2, Role: "TextView", Text: "Brightness"},
+		// A text that can be tapped by itself stays too.
+		{Ref: 12, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 13, Depth: 2, Role: "TextView", Text: "Learn more", Flags: "c"},
+	}
+	want := []string{
+		"@e1 list [scroll]",
+		` @e2 group "Screen mode | Vivid" [tap]`,
+		` @e5 group "Delete" [tap]`,
+		" @e7 group [tap]",
+		`  @e8 text "Eye comfort shield"`,
+		"  @e9 switch [off]",
+		" @e10 group #header",
+		`  @e11 text "Brightness"`,
+		" @e12 group [tap]",
+		`  @e13 text "Learn more" [tap]`,
+	}
+	if got := Lines(nodes, false); !reflect.DeepEqual(got, want) {
+		t.Errorf("Lines()\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestDiffShowsTheScreenWhenRowsChangePlaces(t *testing.T) {
 	row := func(ref int, name string) Node { return Node{Ref: ref, Depth: 0, Role: "TextView", Text: name} }
 	prev := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "clock", Nodes: []Node{row(1, "San Francisco"), row(2, "Seoul"), row(3, "London")}}}}

@@ -260,6 +260,15 @@ func shown(nodes []Node) []Node {
 		for end < len(nodes) && nodes[end].Depth > p.Depth {
 			end++
 		}
+		if label == "" && end > i+1 {
+			// A row to tap that holds nothing but a few texts (a setting and its value, a menu entry) is one line.
+			if words := rowWords(p, nodes[i+1:end]); words != "" {
+				p.Text = words
+				keep()
+				i = end - 1
+				continue
+			}
+		}
 		if label == "" || end == i+1 {
 			keep()
 			continue
@@ -301,6 +310,24 @@ func shown(nodes []Node) []Node {
 		}
 	}
 	return out
+}
+
+// rowWords joins the texts inside a tappable element that has no label of its own, when texts are all it
+// holds. It returns "" for anything else: a row with a switch or a button in it keeps its lines.
+func rowWords(p Node, inside []Node) string {
+	if !strings.Contains(p.Flags, "c") || p.Hint != "" || len(inside) > 4 {
+		return ""
+	}
+	var words []string
+	for k, c := range inside {
+		leaf := k+1 >= len(inside) || inside[k+1].Depth <= c.Depth
+		if !leaf || role(c.Role) != "text" || c.Text == "" || c.Hint != "" || !subset(c.Flags, "S") ||
+			(c.Desc != "" && c.Desc != c.Text) || len(c.Text) > 200 {
+			return ""
+		}
+		words = append(words, clip(c.Text, 100))
+	}
+	return strings.Join(words, " | ")
 }
 
 // MarkWeb sets Web on the elements that are inside a web page. render works this out by itself for a whole
