@@ -531,6 +531,54 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open the English Wikipedia article \"List of cities in South Korea\". Sort its main table by population, largest first, with the table's own sort control, and report the first three rows.",
       "check": "Seoul, Busan and Incheon with their populations, after sorting the table in the page."
+    },
+    {
+      "id": "T90-weekly-forecast",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver for \"서울 주간 날씨\" and report the forecast for each of the next five days: the day, the low and the high temperature.",
+      "check": "Five days with lows and highs from Naver's weekly forecast, which sits further down the page."
+    },
+    {
+      "id": "T91-app-info",
+      "app": "com.android.settings",
+      "prompt": "In Settings, open the app info page of YouTube and report its version and how much storage it uses. Do not change anything, and do not force stop or clear anything.",
+      "check": "YouTube's version number and storage use from its App info page. Nothing changed."
+    },
+    {
+      "id": "T92-play-updated",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find out when the app was last updated and its current version, from the page's own details. Do not install or update anything.",
+      "check": "An update date and a version for Signal from About this app. Nothing installed or updated."
+    },
+    {
+      "id": "T93-calendar-date",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, go to 25 December 2026 using the app's own date navigation and report which day of the week the app shows for it. Do not create or change anything.",
+      "check": "Friday, read from the calendar after navigating to 25 December 2026."
+    },
+    {
+      "id": "T94-keep-archive",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"보관 테스트\" and archive it. Open the Archive, confirm the note is there, unarchive it, confirm it is back in the main list, then delete it.",
+      "check": "A note was archived, found in Archive, unarchived and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T95-chrome-tabs",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul. Open a new tab and load the article about Busan there. Switch back to the Seoul tab and report its page title, then close the Busan tab. Leave every other tab as it is.",
+      "check": "Both articles were open in two tabs, the Seoul tab was shown again, and only the Busan tab was closed."
+    },
+    {
+      "id": "T96-wiki-coordinates",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Jeju City and report the geographic coordinates and the area of the city that the article gives.",
+      "check": "Coordinates near 33.5°N 126.5°E and an area of about 978 km²."
+    },
+    {
+      "id": "T97-default-apps",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find which app is set as the default browser and which as the default phone app. Do not change anything.",
+      "check": "The default browser and phone apps as Settings shows them."
     }
   ]
 }
