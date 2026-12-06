@@ -255,7 +255,11 @@ final class Displays {
     }
 
     /** Whether the phone is locked. Touches on any display are dropped while it is. */
+    /** Set through "config" to try the paths for a locked phone without locking it. */
+    static volatile boolean assumeLocked;
+
     static boolean keyguardLocked() {
+        if (assumeLocked) return true;
         try {
             IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window");
             Object wm = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);

@@ -388,8 +388,18 @@ final class Automation {
             input.press(r.centerX(), r.centerY(), displayOf(ref), longClick ? 700 : 40);
             return "touch";
         }
+        if (web && !longClick) {
+            // No touch is possible (a locked phone). A link still says where it leads, so the caller can open that.
+            for (AccessibilityNodeInfo link = n; link != null; link = link.getParent()) {
+                Bundle extras = link.getExtras();
+                CharSequence url = extras == null ? null : extras.getCharSequence("AccessibilityNodeInfo.targetUrl");
+                if (url != null && url.toString().startsWith("http")) return "url:" + url;
+                if (link.equals(target)) break;
+            }
+        }
         if (target != null && target.performAction(longClick ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK)) {
-            return "accessibility";
+            // Web pages often ignore the action, and there was no way to touch: the caller is told.
+            return web ? "web_action" : "accessibility";
         }
         if (longClick) input.press(r.centerX(), r.centerY(), displayOf(ref), 700);
         else input.tap(r.centerX(), r.centerY(), displayOf(ref));

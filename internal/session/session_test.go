@@ -223,6 +223,16 @@ func TestGestureScalesScreenshotCoordinates(t *testing.T) {
 	}
 }
 
+func TestActSaysHowAWebElementWasPressedOnALockedPhone(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":500,"ref":1,"via":"link"}`})
+	r, _ := s.Act(Target{Ref: "@e1"}, "tap", "", "")
+	mustContain(t, r.Text, "the link's address was opened instead of touching it")
+
+	s2, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"ref":1,"via":"web_action"}`})
+	r2, _ := s2.Act(Target{Ref: "@e1"}, "tap", "", "")
+	mustContain(t, r2.Text, "Warning: the phone is locked", "needs the phone unlocked")
+}
+
 func TestGestureTakesElementsInsteadOfCoordinates(t *testing.T) {
 	s, f := newSession(t, map[string]string{"swipe": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300}`})
 	r, err := s.Gesture("drag", GestureArgs{Ref: "@e117", Ref2: "@e114"})

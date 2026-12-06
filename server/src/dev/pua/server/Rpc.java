@@ -142,6 +142,7 @@ final class Rpc {
                 Policy.set(p);
                 return new JSONObject().put("ok", true);
             case "config": {
+                Displays.assumeLocked = p.optBoolean("assumeLocked", Displays.assumeLocked);
                 QUIET_MS = p.optLong("quietMs", QUIET_MS);
                 TRANSITION_QUIET_MS = p.optLong("transitionQuietMs", TRANSITION_QUIET_MS);
                 FIRST_EVENT_MS = p.optLong("firstEventMs", FIRST_EVENT_MS);
@@ -324,6 +325,13 @@ final class Rpc {
                 break;
             default:
                 throw new RpcError("bad_action", "unknown action " + action);
+        }
+        if (via.startsWith("url:")) {
+            // A link on a locked phone: open where it leads instead of the touch it needs.
+            displays.open(via.substring(4), done.display);
+            done.since = automation.events.now();
+            done.timeoutMs = OPEN_TIMEOUT_MS;
+            via = "link";
         }
         done.info.put("via", via).put("ref", ref);
         return done;

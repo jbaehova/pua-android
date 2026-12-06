@@ -351,11 +351,17 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 		what = fmt.Sprintf("%s %s into", action, quote(text))
 	}
 	via := ""
-	if r.Via == "tap" {
+	switch r.Via {
+	case "tap":
 		via = " (by tapping its center)"
+	case "link":
+		via = " (the phone is locked, so the link's address was opened instead of touching it)"
 	}
 	r.scrolled = (action == "scroll_down" || action == "scroll_up") && (r.Moved == nil || *r.Moved)
 	preface := fmt.Sprintf("Did %s @e%d%s.", what, r.Ref, via)
+	if r.Via == "web_action" {
+		preface += " " + webActionWarning
+	}
 	if r.TextVia == "set" {
 		preface += " " + setTextWarning
 	}
@@ -364,6 +370,10 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 
 // setTextWarning tells the agent that text went in through the last-resort method. Pasting is the reliable way,
 // and Android blocks the clipboard while the phone is locked.
+// webActionWarning tells the agent that a web element was pressed without a touch, which is all a locked phone
+// allows and which pages often ignore.
+const webActionWarning = "Warning: the phone is locked, so this went in without a touch, and web pages often ignore that. If nothing changed, tell the owner that this step needs the phone unlocked."
+
 const setTextWarning = "Warning: the text was set directly, because pasting and key events did not work (pasting is unavailable while the phone is locked, for example). Some apps show such text without saving it, so check that it was kept. If it was not, tell the owner that this step needs the phone unlocked."
 
 // Batch runs steps in order on the phone in one round trip. Steps are passed to the server as they are.
@@ -395,6 +405,12 @@ func (s *Session) Batch(steps []map[string]any, display string) (Result, error) 
 	for _, st := range r.Steps {
 		if st.OK && st.Via == "tap" {
 			notes = append(notes, fmt.Sprintf("step %d tapped the element's center", st.Step))
+		}
+		if st.OK && st.Via == "link" {
+			notes = append(notes, fmt.Sprintf("step %d opened the link's address, as the phone is locked", st.Step))
+		}
+		if st.OK && st.Via == "web_action" {
+			notes = append(notes, fmt.Sprintf("step %d went in without a touch, as the phone is locked, and web pages often ignore that", st.Step))
 		}
 	}
 	if len(notes) > 0 {
