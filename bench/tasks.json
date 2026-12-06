@@ -212,6 +212,30 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open https://httpbin.org/forms/post and fill in the form with made-up data: customer name \"Test User\", telephone \"010-0000-0000\", pizza size Medium, topping Bacon, and delivery instructions \"문 앞에 두세요\". Submit it and report the values the server says it received.",
       "check": "The echoed form has custname Test User, custtel 010-0000-0000, size medium, topping bacon and the Korean comment."
+    },
+    {
+      "id": "T37-naver-app",
+      "app": "com.nhn.android.search",
+      "prompt": "In the NAVER app, search for \"환율\" and report the current USD to KRW exchange rate it shows.",
+      "check": "A plausible won per dollar rate, read in the NAVER app."
+    },
+    {
+      "id": "T38-settings-search",
+      "app": "com.android.settings",
+      "prompt": "In Settings, use the search at the top to find \"Eye comfort shield\", open the result, and report whether it is on. Do not change anything.",
+      "check": "Eye comfort shield is off, found through Settings search."
+    },
+    {
+      "id": "T39-alarm-manual",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, add an alarm for 06:15 with the app's own controls on the Alarm tab (not a shortcut), confirm that it is in the list, then delete that alarm. Do not touch any other alarm.",
+      "check": "A 06:15 alarm was added and deleted. The owner's other alarms are untouched."
+    },
+    {
+      "id": "T40-map-hours",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find 국립중앙박물관 and report today's opening hours that the place page shows.",
+      "check": "Opening hours for the National Museum of Korea, read from its place page."
     }
   ]
 }

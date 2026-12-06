@@ -258,7 +258,7 @@ func tools() []tool {
 		},
 		{
 			name: "wait",
-			description: "Wait until text appears on screen, or disappears with gone. Default timeout 10000 ms. " +
+			description: "Wait until text appears on screen, or disappears with gone. Text inside input fields does not count. Default timeout 10000 ms. " +
 				"Without text, pause for timeoutMs (at most 10000).",
 			schema: objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":` + intProp + `,` + displayProp),
 			call:   callWait,

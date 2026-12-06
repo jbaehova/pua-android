@@ -681,7 +681,10 @@ final class Rpc {
             if (nodes == null) continue;
             for (int j = 0; j < nodes.length(); j++) {
                 JSONObject n = nodes.optJSONObject(j);
-                if (n.optString("text").contains(text) || n.optString("desc").contains(text) || n.optString("hint").contains(text)) {
+                // What sits in a text field does not count: after typing a search, the wait is for its results,
+                // and the words just typed would end it at once.
+                boolean field = n.optString("flags").contains("e");
+                if ((!field && n.optString("text").contains(text)) || n.optString("desc").contains(text) || n.optString("hint").contains(text)) {
                     return true;
                 }
             }
