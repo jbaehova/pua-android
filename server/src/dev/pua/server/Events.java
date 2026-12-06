@@ -31,6 +31,13 @@ import java.util.List;
  */
 final class Events {
 
+    /** Told about every app that shows or changes something on a display, right when it happens. */
+    interface Listener {
+        void window(int display, String pkg);
+    }
+
+    volatile Listener onWindow;
+
     private volatile long lastEventAt = SystemClock.uptimeMillis();
     // Last event time per display, so activity on the owner's screen does not delay settling on the agent screen.
     private final java.util.concurrent.ConcurrentHashMap<Integer, Long> lastEventByDisplay = new java.util.concurrent.ConcurrentHashMap<>();
@@ -72,6 +79,8 @@ final class Events {
                 int type = e.getEventType();
                 boolean transition = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED;
                 if (transition) lastTransitionByDisplay.put(display, now);
+                Listener l = onWindow;
+                if (l != null && e.getPackageName() != null) l.window(display, e.getPackageName().toString());
                 synchronized (ringAt) {
                     ringAt[ringNext] = now;
                     ringDisplay[ringNext] = display;

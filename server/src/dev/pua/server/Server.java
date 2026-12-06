@@ -33,7 +33,10 @@ final class Server {
 
     void run() throws Exception {
         automation = Automation.connect();
+        Displays.restoreLeftoverMutes();
         displays = new Displays();
+        // Any app that shows up on the agent display is muted, not only the ones opened by name.
+        automation.events.onWindow = displays::muteIfOnAgent;
         rpc = new Rpc(automation, displays, this);
         LocalServerSocket serverSocket = new LocalServerSocket(socketName);
         startWatchdog();

@@ -429,6 +429,7 @@ final class Automation {
         String wanted = squash(label);
         boolean cut = wanted.endsWith("…");
         if (cut) wanted = wanted.substring(0, wanted.length() - 1).trim();
+        String firstPart = wanted.contains(" | ") ? wanted.substring(0, wanted.indexOf(" | ")).trim() : null;
         long start = SystemClock.uptimeMillis();
         while (true) {
             JSONObject screen = observe(display);
@@ -439,14 +440,23 @@ final class Automation {
             JSONArray windows = screen.getJSONArray("windows");
             for (int i = 0; i < windows.length(); i++) {
                 JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
+                // Whether the elements above the current one, by depth, can be tapped.
+                boolean[] tappable = new boolean[64];
                 for (int j = 0; j < nodes.length(); j++) {
                     JSONObject n = nodes.getJSONObject(j);
+                    int depth = Math.min(n.optInt("depth"), tappable.length - 1);
+                    boolean inTappable = false;
+                    for (int d = 0; d < depth; d++) inTappable |= tappable[d];
+                    tappable[depth] = n.optString("flags", "").contains("c");
+                    for (int d = depth + 1; d < tappable.length; d++) tappable[d] = false;
                     int score = 0;
                     for (String key : new String[] {"text", "desc", "hint"}) {
                         String v = squash(n.optString(key, ""));
                         if (v.isEmpty()) continue;
                         // An exact match always beats a partial one: "Search" must not pick "Voice search".
                         if (v.equals(wanted)) score = Math.max(score, 30);
+                        // A row is shown as its texts joined ("Screen mode | Vivid"): its first text names it.
+                        else if (firstPart != null && v.equals(firstPart)) score = Math.max(score, 28);
                         else if (cut && wanted.length() >= 20 && v.startsWith(wanted)) score = Math.max(score, 25);
                         else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
                         else if (v.toLowerCase().contains(wanted.toLowerCase())) {
@@ -456,7 +466,10 @@ final class Automation {
                     }
                     if (score == 0) continue;
                     String flags = n.optString("flags", "");
+                    // Something that takes the action beats plain text with the same words, and so does the text of
+                    // a button over a heading: the word "Lap" on the Lap button, not the "Lap" above the lap times.
                     if (flags.contains("c") || flags.contains("e")) score += 3;
+                    else if (inTappable) score += 2;
                     if (score > bestScore) {
                         bestScore = score;
                         best = n.getInt("ref");

@@ -173,8 +173,8 @@
     {
       "id": "T30-volume",
       "app": "com.android.settings",
-      "prompt": "In Settings, set the media volume to about half, report what the slider shows, then set it back to exactly what it was before.",
-      "check": "Media volume ends at its starting level (9 of 15 on the test phone)."
+      "prompt": "In Settings, note the media volume. Move its slider to the lowest position, report what the slider shows, then put it back exactly as it was. Never set it higher than you found it.",
+      "check": "Media volume ends at its starting level and was never raised above it."
     },
     {
       "id": "T31-reorder",

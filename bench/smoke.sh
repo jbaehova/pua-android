@@ -60,16 +60,27 @@ vol=$(p tap Volume --scroll)
 slider=$(grep -A1 'text "Media"' <<< "$vol" | ref 'slider')
 start=$(grep -A1 'text "Media"' <<< "$vol" | grep -oE 'value=[0-9]+' | cut -d= -f2)
 check "slider shows its value" "$vol" 'slider "[0-9]+" value=[0-9]+ \(0 to [0-9]+\)'
-if [[ -n "$slider" && -n "$start" ]]; then
-  check "slider set by percent" "$(p set-text "$slider" '50%')" 'value=750 \(0 to 1500\)'
+# The volume is only ever turned down here, and put back: a check must not make the owner's phone louder.
+if [[ -z "$slider" || -z "$start" ]]; then
+  failed=$((failed + 1)); echo "FAIL  media slider not found"
+elif [[ "$start" -eq 0 ]]; then
+  echo "skip  setting the slider (media volume is 0, and this check never raises it)"
+else
+  check "slider set to a value" "$(p set-text "$slider" 0)" 'value=0 \(0 to [0-9]+\)'
   p set-text "$slider" "$start" > /dev/null
   check "media volume is back where it was" "$(media)" "^${media_before}\$"
-else
-  failed=$((failed + 1)); echo "FAIL  media slider not found"
 fi
 
 # Clock: a screen that never settles, typing into the focused field, a long press and a drag.
 p open Clock > /dev/null
+# A label that is both a heading and a button's text ("Lap") must go to the button, and a pause in a batch must
+# count from the step before it: two laps of one second. (A running stopwatch takes 0.7 s to be read after a tap,
+# so a shorter pause would already be over.)
+p tap Stopwatch > /dev/null
+laps=$(p batch '[{"do":"tap","label":"Start"},{"do":"wait","timeoutMs":1000},{"do":"tap","label":"Lap"},{"do":"wait","timeoutMs":1000},{"do":"tap","label":"Lap"},{"do":"tap","label":"Stop"}]')
+check "a label goes to the button, not to a heading with the same word" "$laps" 'text "02"'
+check "a pause in a batch counts from the step before it" "$laps" 'text "00:01\.0[0-9]"'
+p tap Reset > /dev/null
 p tap 'World clock' > /dev/null
 p tap 'Add city' > /dev/null
 out=$(p tap Search)

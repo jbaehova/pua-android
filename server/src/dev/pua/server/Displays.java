@@ -219,8 +219,8 @@ final class Displays {
      * when the owner is already playing sound from the same app, since the mute would cover the owner's copy too.
      * Returns a note for the agent, or null.
      */
-    String muteForAgent(String pkg) {
-        if (pkg == null || mutedAudio.containsKey(pkg)) return null;
+    synchronized String muteForAgent(String pkg) {
+        if (pkg == null || mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg)) return null;
         String uid = uidOf(pkg);
         if (uid != null && playing(uid)) {
             return "Sound from " + pkg + " is not muted, because the owner is playing sound from it";
@@ -229,16 +229,80 @@ final class Displays {
         String mode = "default";
         Matcher m = Pattern.compile("PLAY_AUDIO: (\\w+)").matcher(before);
         if (m.find()) mode = m.group(1);
+        // "ignore" is this server's own mark. Finding it means an earlier server died before it could undo it, so
+        // what is given back at the end is the sound, not the mute.
+        if ("ignore".equals(mode)) mode = "default";
         exec("appops", "set", pkg, "PLAY_AUDIO", "ignore");
         mutedAudio.put(pkg, mode);
+        rememberMuted();
         return null;
     }
 
-    private void restoreAudio() {
+    /** Parts of the system that show windows everywhere and must keep their sound. */
+    private static final Set<String> NEVER_MUTED = new HashSet<>(java.util.Arrays.asList(
+            "android", "com.android.systemui", "com.samsung.android.honeyboard", "com.google.android.inputmethod.latin",
+            "com.sec.android.app.launcher", "com.android.permissioncontroller"));
+
+    /**
+     * Whatever shows a window on the agent display gets muted, however it got there: a link that another app
+     * took, or an app that one of the agent's apps started.
+     */
+    void muteIfOnAgent(int display, String pkg) {
+        if (display == 0 || agent == null || display != agentId() || pkg == null) return;
+        if (mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg)) return;
+        muter.execute(() -> {
+            try {
+                muteForAgent(pkg);
+            } catch (Throwable t) {
+                System.out.println("mute failed: " + t);
+            }
+        });
+    }
+
+    private final java.util.concurrent.ExecutorService muter = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "pua-mute");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Where the muted apps are written down, so a server that dies without cleaning up does not leave them muted. */
+    private static final String MUTED_FILE = "/data/local/tmp/pua-android-muted";
+
+    private void rememberMuted() {
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
+        try (java.io.FileWriter w = new java.io.FileWriter(MUTED_FILE)) {
+            w.write(b.toString());
+        } catch (Throwable t) {
+            System.out.println("could not write " + MUTED_FILE + ": " + t);
+        }
+    }
+
+    /** Gives back the sound of apps that an earlier server muted and did not restore. Called when a server starts. */
+    static void restoreLeftoverMutes() {
+        java.io.File f = new java.io.File(MUTED_FILE);
+        if (!f.exists()) return;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] parts = line.trim().split(" ");
+                if (parts.length == 2 && parts[0].matches("[\\w.]+") && parts[1].matches("\\w+")) {
+                    exec("appops", "set", parts[0], "PLAY_AUDIO", parts[1]);
+                    System.out.println("restored sound of " + parts[0]);
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("could not read " + MUTED_FILE + ": " + t);
+        }
+        f.delete();
+    }
+
+    private synchronized void restoreAudio() {
         for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
             exec("appops", "set", e.getKey(), "PLAY_AUDIO", e.getValue());
         }
         mutedAudio.clear();
+        new java.io.File(MUTED_FILE).delete();
     }
 
     private static String uidOf(String pkg) {
@@ -277,6 +341,26 @@ final class Displays {
         IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window");
         Object wm = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
         wm.getClass().getMethod("setDisplayImePolicy", int.class, int.class).invoke(wm, display, policy);
+    }
+
+    /** Among the apps that take a link, the one with the closest match: the one a start goes to. */
+    private static String bestHandler(String link) {
+        String best = null;
+        long bestMatch = -1;
+        long match = 0;
+        for (String line : exec("cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.VIEW", "-d", link).split("\n")) {
+            Matcher m = Pattern.compile("match=0x([0-9a-fA-F]+)").matcher(line);
+            if (m.find()) {
+                match = Long.parseLong(m.group(1), 16);
+                continue;
+            }
+            String t = line.trim();
+            if (t.contains("/") && !t.contains(" ") && match > bestMatch) {
+                bestMatch = match;
+                best = t;
+            }
+        }
+        return best;
     }
 
     private static String lastLine(String out) {
@@ -323,6 +407,12 @@ final class Displays {
             cmd.add("dev.pua.android");
             // Find out which app takes the link, so the caller can wait for its window.
             String handler = lastLine(exec("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-d", target));
+            if (handler.startsWith("android/")) {
+                // Several apps take this link (a YouTube link: YouTube and the browser), and the answer names the
+                // system's chooser. Starting the link still goes to the best match, so that is the app to expect.
+                String best = bestHandler(target);
+                if (best != null) handler = best;
+            }
             if (handler.contains("/")) {
                 pkg = handler.substring(0, handler.indexOf('/'));
                 if (Policy.isBlocked(pkg)) throw new RpcError("blocked_app", pkg + " would open this link, and it is blocked for agents");
