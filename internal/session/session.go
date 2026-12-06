@@ -371,6 +371,9 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	}
 	r.scrolled = (action == "scroll_down" || action == "scroll_up") && (r.Moved == nil || *r.Moved)
 	preface := fmt.Sprintf("Did %s @e%d%s.", what, r.Ref, via)
+	if (action == "scroll_down" || action == "scroll_up") && r.Moved != nil && !*r.Moved {
+		preface = fmt.Sprintf("Tried %s on @e%d, but nothing moved: it is at its end, or it does not scroll that way.", action, r.Ref)
+	}
 	if r.Via == "web_action" {
 		preface += " " + webActionWarning
 	}

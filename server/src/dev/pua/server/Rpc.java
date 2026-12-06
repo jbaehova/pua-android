@@ -339,10 +339,10 @@ final class Rpc {
                 done.info.put("textVia", automation.text.type(ref, p.getString("text"), p.optString("method", "auto")));
                 break;
             case "scroll_down":
-                automation.scroller.scroll(ref, true);
+                done.info.put("moved", automation.scroller.scroll(ref, true));
                 break;
             case "scroll_up":
-                automation.scroller.scroll(ref, false);
+                done.info.put("moved", automation.scroller.scroll(ref, false));
                 break;
             default:
                 throw new RpcError("bad_action", "unknown action " + action);

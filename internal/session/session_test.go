@@ -275,6 +275,15 @@ func TestScreenshotDoesNotRepeatAnUnchangedList(t *testing.T) {
 	mustContain(t, third.Text, `@e1 button "Save"`)
 }
 
+func TestScrollOfAnElementSaysWhenNothingMoved(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"ref":1,"moved":false}`})
+	r, err := s.Act(Target{Ref: "@e1"}, "scroll_down", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Tried scroll_down on @e1, but nothing moved")
+}
+
 func TestScrollWithoutATargetScrollsTheScreen(t *testing.T) {
 	s, f := newSession(t, map[string]string{"scroll": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"moved":true}`})
 	if _, err := s.Act(Target{}, "scroll_up", "", ""); err != nil {

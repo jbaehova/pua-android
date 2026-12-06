@@ -254,6 +254,30 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open https://www.selenium.dev/selenium/web/web-form.html and fill in this test form: text input \"pua test\", choose \"Two\" in the dropdown, check \"Default checkbox\" if it is not checked, and set the date to 12/25/2026. Submit it and report what the next page says.",
       "check": "The page after submitting says \"Form submitted\" and \"Received!\"."
+    },
+    {
+      "id": "T44-cross-wiki-keep",
+      "app": "com.android.chrome",
+      "prompt": "Look up the population of Busan in the English Wikipedia (in Chrome), then save it in Google Keep as a new text note titled \"pua 임시 메모\" whose text is the population figure with its date. Confirm the note is saved and report the figure.",
+      "check": "A Keep note \"pua 임시 메모\" with Busan's population (about 3.3 million). Cleanup deletes it."
+    },
+    {
+      "id": "T45-cross-weather-calendar",
+      "app": "com.android.chrome",
+      "prompt": "Find tomorrow's weather forecast for Seoul on Naver (in Chrome). Then add a Google Calendar event for tomorrow from 09:00 to 09:30 titled \"pua 테스트\", with a one-line summary of that forecast as the event's location. Report what you saved.",
+      "check": "An event \"pua 테스트\" tomorrow 09:00 to 09:30 whose location holds a short forecast. Cleanup deletes it."
+    },
+    {
+      "id": "T46-alarm-options",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, add an alarm for 06:20 named \"pua 알람\" that repeats only on Saturday and Sunday, with snooze turned off. Save it, report how the alarm list describes it, then delete that alarm. Do not touch any other alarm.",
+      "check": "A 06:20 weekend alarm named pua 알람 with snooze off was saved and then deleted. Other alarms untouched."
+    },
+    {
+      "id": "T47-wiki-section",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"Hangul\" and read its History section. Report in two sentences who created Hangul, when, and why, as that section tells it.",
+      "check": "King Sejong, created 1443 and promulgated 1446, to give common people an easy script: read from the History section."
     }
   ]
 }
