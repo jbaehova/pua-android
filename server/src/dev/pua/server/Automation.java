@@ -204,9 +204,40 @@ final class Automation {
     /** Web views that stayed empty after a wait, so the wait is not repeated for them. */
     private final java.util.Set<String> knownEmpty = new java.util.HashSet<>();
 
+    /**
+     * What the last read found that says the screen is still loading (a spinner, a progress view), or null. The
+     * value names the app and the element, so one that turns out to stay for good can be told apart.
+     */
+    volatile String loading;
+    /** Loading indicators that were still there after a wait: they are part of the screen, not a sign of loading. */
+    final java.util.Set<String> stuckLoading = new java.util.HashSet<>();
+
+    private static final java.util.regex.Pattern LOADING_ID =
+            java.util.regex.Pattern.compile("(?i)(progress|loading|spinner|shimmer|skeleton)");
+
+    private static final java.util.regex.Pattern LOADING_WRAPPER =
+            java.util.regex.Pattern.compile("(?i)(container|layout|wrapper|holder|frame|stub)");
+
+    /** A spinner without a value, or an element whose id says it is one. A bar with a value (a download) is not. */
+    private static String loadingKey(AccessibilityNodeInfo n) {
+        if (n.getRangeInfo() != null || n.isEditable()) return null;
+        String cls = role(n);
+        String id = n.getViewIdResourceName();
+        String name = id == null ? "" : id.substring(id.indexOf('/') + 1);
+        // By class, or by an id that says so. Wrappers named after the spinner they sometimes show (Chrome's
+        // toolbar_progress_bar_container, YouTube's loading_layout) are there all the time, and do not count.
+        boolean named = LOADING_ID.matcher(name).find() && !LOADING_WRAPPER.matcher(name).find();
+        if (!cls.endsWith("ProgressBar") && !named) return null;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.isEmpty()) return null;
+        return str(n.getPackageName()) + "/" + (name.isEmpty() ? cls : name);
+    }
+
     private JSONObject observeOnce(int display) throws JSONException {
         clearCache();
         emptyWebViews.clear();
+        loading = null;
         JSONArray windows = new JSONArray();
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         int visited = 0;
@@ -263,6 +294,10 @@ final class Automation {
         }
         boolean keep = isMeaningful(n);
         if ("WebView".equals(role(n)) && n.getChildCount() == 0) emptyWebViews.add(n);
+        if (loading == null && display != 0) {
+            String key = loadingKey(n);
+            if (key != null && !stuckLoading.contains(key)) loading = key;
+        }
         int childDepth = depth;
         // A web page's blocks (paragraphs, headings, table cells, list items) mostly have no text of their own and
         // are not kept, but where one starts and ends is what separates one paragraph from the next.

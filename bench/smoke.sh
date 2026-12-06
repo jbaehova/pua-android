@@ -165,6 +165,11 @@ else
   echo "skip  the page of our own (python3 is needed to serve it)"
 fi
 
+# The browser tab that was used goes away with its last page, so the owner does not find our test pages open.
+for step in 1 2 3 4 5 6 7 8; do
+  [[ "$(p key back)" == *'nothing on this screen'* ]] && break
+done
+
 # Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'

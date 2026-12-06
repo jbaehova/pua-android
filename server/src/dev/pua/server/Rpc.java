@@ -33,6 +33,7 @@ final class Rpc {
     private static final java.util.Set<String> BROWSERS = new java.util.HashSet<>(java.util.Arrays.asList(
             "com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.microsoft.emmx",
             "com.brave.browser", "com.naver.whale", "com.opera.browser", "com.duckduckgo.mobile.android"));
+    private static final long LOADING_WAIT_MS = 3000;
     private static final long WEB_QUIET_MS = 450;
     private static final long WEB_FIRST_EVENT_MS = 600;
     private static final long OPEN_TIMEOUT_MS = 6000;
@@ -646,7 +647,28 @@ final class Rpc {
         long waited = automation.events.settle(display, since, web ? WEB_QUIET_MS : QUIET_MS, web ? WEB_QUIET_MS : TRANSITION_QUIET_MS,
                 web ? WEB_FIRST_EVENT_MS : FIRST_EVENT_MS, timeoutMs);
         boolean stillChanging = automation.events.stillChanging;
-        JSONObject screen = automation.observe(display).put("settledMs", waited).put("display", display);
+        JSONObject screen = automation.observe(display);
+        // A spinner on the screen means what the action asked for is still on its way. Wait for it to go, for a
+        // while: the answer should show the result, not the wait for it.
+        String loading = automation.loading;
+        if (loading != null && timeoutMs > 0) {
+            long begun = automation.events.now();
+            while (loading != null && automation.events.now() - begun < LOADING_WAIT_MS) {
+                android.os.SystemClock.sleep(200);
+                screen = automation.observe(display);
+                loading = automation.loading;
+            }
+            if (loading != null) {
+                // It never went: it belongs to this screen. Do not wait for it again.
+                automation.stuckLoading.add(loading);
+                System.out.println("loading indicator stays: " + loading);
+            } else {
+                automation.events.settle(display, automation.events.now(), QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+                screen = automation.observe(display);
+            }
+            waited += automation.events.now() - begun;
+        }
+        screen.put("settledMs", waited).put("display", display);
         if (stillChanging) screen.put("stillChanging", true);
         return screen;
     }

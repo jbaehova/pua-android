@@ -278,6 +278,61 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open the English Wikipedia article \"Hangul\" and read its History section. Report in two sentences who created Hangul, when, and why, as that section tells it.",
       "check": "King Sejong, created 1443 and promulgated 1446, to give common people an easy script: read from the History section."
+    },
+    {
+      "id": "T48-youtube-video",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"lofi hip hop radio\" and open the first video in the results. Report its title, its channel and whether it is a live stream, then pause it. Do not like, subscribe or comment.",
+      "check": "A title, a channel and live or not for the first result, with the video paused."
+    },
+    {
+      "id": "T49-screen-timeout",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the Screen timeout setting, report its current value, change it to 1 minute, confirm the change, then set it back to exactly what it was.",
+      "check": "Screen timeout ends at its starting value."
+    },
+    {
+      "id": "T50-calc-scientific",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app, switch to scientific mode and work out the square root of 2 multiplied by 10. Report the result it shows, then switch back to the normal mode.",
+      "check": "About 14.142, worked out in scientific mode, and the calculator back in normal mode."
+    },
+    {
+      "id": "T51-keep-checklist",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a list note titled \"pua 임시 메모\" with the items \"하나\", \"둘\" and \"셋\". Check off \"둘\", confirm that only it is checked, then delete the note.",
+      "check": "A list note with 둘 checked off was made and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T52-coupang-sort",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"보조배터리\" and sort the results by lowest price. Report the name and price of the first result that is not marked as an ad. Do not add anything to the cart or buy anything.",
+      "check": "A product and price from the low-price ordering. Nothing in the cart."
+    },
+    {
+      "id": "T53-play-chart",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the top charts for apps and report the names of the top three free apps. Do not install anything.",
+      "check": "Three app names from the top free chart. Nothing installed."
+    },
+    {
+      "id": "T54-omnibox",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, type \"부산 날씨\" into the address bar, run the search, and report the current temperature in Busan that the results page shows.",
+      "check": "A plausible temperature for Busan from the search results page, reached by typing in the address bar."
+    },
+    {
+      "id": "T55-wiki-table",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"List of tallest buildings in South Korea\" and report the three tallest completed buildings with their heights.",
+      "check": "Lotte World Tower (about 555 m) first, then two more with heights, from the article's table."
+    },
+    {
+      "id": "T56-calendar-week",
+      "app": "com.google.android.calendar",
+      "private": true,
+      "prompt": "In Google Calendar, look at this week and report how many events it shows and on which days. Do not open, change or create anything.",
+      "check": "A count of events per day for the current week. The answer is not stored."
     }
   ]
 }
