@@ -387,6 +387,102 @@
       "app": "com.android.settings",
       "prompt": "In Settings, use the search to find \"Dark mode\". From what the search gives you, turn dark mode on, confirm that it is on, then turn it off again.",
       "check": "Dark mode ends off."
+    },
+    {
+      "id": "T66-wiki-language",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul, switch to the Korean version of the same article through the page's own language option, and report the first sentence of the Korean article.",
+      "check": "The opening sentence of the Korean article 서울특별시, reached through the language switcher."
+    },
+    {
+      "id": "T67-naver-dict",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, look up the English word \"serendipity\" in Naver's dictionary (dict.naver.com) and report the Korean meaning it gives first.",
+      "check": "A Korean meaning such as 뜻밖의 발견 or 우연한 행운, from Naver dictionary."
+    },
+    {
+      "id": "T68-calendar-edit",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow at 14:00 for one hour. Then open it again, change its title to \"pua 테스트 수정\" and its start to 15:00, save, and report what the event shows now.",
+      "check": "One event \"pua 테스트 수정\" tomorrow 15:00 to 16:00. Cleanup deletes it."
+    },
+    {
+      "id": "T69-coupang-category",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, go through the category menu (not the search box) to a fruit category under food, and report the names and prices of the first three products listed. Do not add anything to the cart or buy anything.",
+      "check": "Three fruit products with prices, reached through the category menu. Nothing in the cart."
+    },
+    {
+      "id": "T70-map-nearby",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find cafes near 서울역 and report the names and ratings of the first three it lists.",
+      "check": "Three cafes near Seoul Station with their ratings."
+    },
+    {
+      "id": "T71-youtube-channel",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, find the channel \"KBS News\" and open its About information. Report the subscriber count and the date the channel joined YouTube. Do not subscribe.",
+      "check": "A subscriber count (about 3.7 million) and a join date for KBS News. Not subscribed."
+    },
+    {
+      "id": "T72-accessibility-toggle",
+      "app": "com.android.settings",
+      "prompt": "In Settings, under Accessibility, find the \"High contrast fonts\" option. Note whether it is on, switch it to the other state, confirm the change, then put it back exactly as you found it.",
+      "check": "High contrast fonts ends in the state it started in."
+    },
+    {
+      "id": "T73-google-translate",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open translate.google.com and translate \"내일 회의는 오후 세 시에 시작합니다\" from Korean to English. Report the translation.",
+      "check": "An English sentence saying tomorrow's meeting starts at 3 pm."
+    },
+    {
+      "id": "T74-play-search",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, type \"pdf reader\" into the search box and report the names and star ratings of the first three apps in the results that are not marked as ads. Do not install anything.",
+      "check": "Three app names with ratings from a typed search. Nothing installed."
+    },
+    {
+      "id": "T75-youtube-filter",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"한강 드론\" and use the search filters to show only videos uploaded this week. Report the title and channel of the first result. Do not like or subscribe.",
+      "check": "A recent video's title and channel, with the upload date filter applied."
+    },
+    {
+      "id": "T76-news-summary",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open news.naver.com, open the first headline article of the section it shows, and summarise the article in two sentences in Korean.",
+      "check": "A two-sentence Korean summary of one current news article, with its headline."
+    },
+    {
+      "id": "T77-map-walking",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find the walking route from 서울역 to 남대문시장 and report the walking time and distance it gives.",
+      "check": "A walking time of roughly ten to twenty minutes with a distance under 1.5 km."
+    },
+    {
+      "id": "T78-keep-append",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"첫 줄\". Go back to the notes list, open the note again and add a second line \"둘째 줄\" below the first. Confirm that the note shows both lines, then delete it.",
+      "check": "A note that held both lines was made, reopened, extended and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T79-calendar-repeat",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" next Monday from 09:00 to 09:30 that repeats every week. Save it, confirm that the calendar shows it as weekly, and report what the event's details say.",
+      "check": "A weekly event \"pua 테스트\" on Mondays 09:00 to 09:30. Cleanup deletes it."
+    },
+    {
+      "id": "T80-stopwatch-laps",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, start the stopwatch and record three laps about two seconds apart, then stop it. Report the three lap times it lists, then reset the stopwatch.",
+      "check": "Three lap times of roughly two seconds each, and the stopwatch reset."
+    },
+    {
+      "id": "T81-play-data-safety",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find its Data safety section. Report what it says about data shared with third parties and about data collected. Do not install anything.",
+      "check": "What Signal's Data safety section states. Nothing installed."
     }
   ]
 }
