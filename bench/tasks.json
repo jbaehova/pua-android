@@ -675,13 +675,13 @@
     {
       "id": "T113-chrome-incognito",
       "app": "com.android.chrome",
-      "prompt": "In Chrome, open a new Incognito tab, load example.com in it and report the page's heading. Then close that Incognito tab so that no Incognito tab is left. Leave the normal tabs as they are.",
-      "check": "\"Example Domain\" read in an Incognito tab, and no Incognito tab left afterwards."
+      "prompt": "In Chrome, open a new Incognito tab, load example.com in it and report the page's title and its first sentence. Then close that Incognito tab so that no Incognito tab is left. Leave the normal tabs as they are.",
+      "check": "\"Example Domain\" and its first sentence read in an Incognito tab, and no Incognito tab left afterwards."
     },
     {
       "id": "T114-wiki-history",
       "app": "com.android.chrome",
-      "prompt": "In Chrome, open the English Wikipedia article about Hangul, open its revision history through the page's own controls and report the date and time of the most recent edit.",
+      "prompt": "In Chrome, open the English Wikipedia article about Hangul, open its revision history through the page's own controls and report the date and time of the most recent edit. Do not report who made it.",
       "check": "The timestamp of the latest revision of the Hangul article, from its history page."
     },
     {

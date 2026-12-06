@@ -577,7 +577,15 @@ final class Rpc {
         }
         if (code == KeyEvent.KEYCODE_ENTER) automation.guard.checkEnter(d);
         Done done = new Done(d, automation.events.now());
-        automation.input.key(code, d);
+        try {
+            automation.input.key(code, d);
+        } catch (RpcError e) {
+            // Keys cannot be injected into some windows (a browser's Incognito tab, which is a secure window).
+            // Enter still has a way in: the focused field's own "done" action, which is what the key would do.
+            if (code != KeyEvent.KEYCODE_ENTER || !automation.imeEnter(d)) throw e;
+            done.info.put("via", "field");
+        }
+        done.web = automation.webOnScreen();
         return done;
     }
 

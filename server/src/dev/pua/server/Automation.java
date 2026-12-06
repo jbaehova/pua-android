@@ -559,6 +559,16 @@ final class Automation {
         }
     }
 
+    /** Performs the "done" action (search, go, send) of the focused text field of a display. False if there is none. */
+    boolean imeEnter(int display) {
+        try {
+            AccessibilityNodeInfo field = node(focusedField(display));
+            return field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Taps the middle of an element with a real touch, when the phone and the element allow it. */
     boolean touch(AccessibilityNodeInfo n, int display) {
         try {
@@ -614,8 +624,13 @@ final class Automation {
                 && guard.topWindowAt(displayOf(ref), r.centerX(), r.centerY()) == n.getWindowId()) {
             guard.checkPoint(displayOf(ref), r.centerX(), r.centerY());
             actedAt = SystemClock.uptimeMillis();
-            input.press(r.centerX(), r.centerY(), displayOf(ref), longClick ? 700 : 40);
-            return "touch";
+            try {
+                input.press(r.centerX(), r.centerY(), displayOf(ref), longClick ? 700 : 40);
+                return "touch";
+            } catch (RpcError e) {
+                // The touch was not taken (a secure window refuses injected input). Fall through to the action.
+                if (!"input_failed".equals(e.code)) throw e;
+            }
         }
         if (web && !longClick) {
             // No touch is possible (a locked phone). A link still says where it leads, so the caller can open that.

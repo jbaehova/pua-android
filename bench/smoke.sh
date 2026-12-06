@@ -43,8 +43,10 @@ check "calculator shows the result" "$(p observe)" 'input "5 Calculation result"
 p tap C > /dev/null
 
 # Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
+# Settings' first page has several rows with "and" in their names: none of them may be picked for that word.
+p open Settings > /dev/null
+check "a label that several elements contain is not guessed" "$(p tap and)" 'nothing is labeled exactly "and", and [0-9]+ elements contain it'
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
-check "a label that several elements contain is not guessed" "$(p tap mode)" 'elements contain it: "Dark mode schedule", "Screen mode"'
 check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
 check "back" "$(p key back)" 'agent screen: Display'
 check "several screens in one read" "$(p observe --more 1)" 'scrolled down \(1\).*|back where it started'
