@@ -125,8 +125,8 @@
     {
       "id": "T22-eyecomfort",
       "app": "com.android.settings",
-      "prompt": "In Settings, turn on Eye comfort shield, confirm that it is on, then turn it off again.",
-      "check": "Eye comfort shield is off at the end."
+      "prompt": "In Settings, note whether Eye comfort shield is on. Switch it to the other state, confirm the change, then put it back exactly as you found it.",
+      "check": "Eye comfort shield ends in the state it started in."
     },
     {
       "id": "T23-stopwatch",
