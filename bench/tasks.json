@@ -579,6 +579,56 @@
       "app": "com.android.settings",
       "prompt": "In Settings, find which app is set as the default browser and which as the default phone app. Do not change anything.",
       "check": "The default browser and phone apps as Settings shows them."
+    },
+    {
+      "id": "T98-temp-convert",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app's unit converter, convert 98.6 degrees Fahrenheit to Celsius and report the result.",
+      "check": "37 °C."
+    },
+    {
+      "id": "T99-hourly-carousel",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver for \"부산 날씨\" and report the forecast for exactly six hours from now: the hour, the weather and the temperature, from the hourly forecast strip.",
+      "check": "One hour slot about six hours ahead with weather and temperature, from the hourly strip (which scrolls sideways)."
+    },
+    {
+      "id": "T100-play-games",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, go to the Games section, open its top charts and report the first three games listed. Do not install anything.",
+      "check": "Three game names from the Games top chart. Nothing installed."
+    },
+    {
+      "id": "T101-naver-app-news",
+      "app": "com.nhn.android.search",
+      "prompt": "In the NAVER app, open the news section from its home screen and report the first two headlines shown.",
+      "check": "Two current headlines from the NAVER app's news section."
+    },
+    {
+      "id": "T102-resolution",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the screen resolution setting and report which resolution is selected. Do not change anything.",
+      "check": "The selected screen resolution as Settings shows it. Nothing changed."
+    },
+    {
+      "id": "T103-main-screen",
+      "app": "",
+      "private": true,
+      "prompt": "Without opening or changing anything, read the owner's own screen (the main display) and report which app is in the foreground there.",
+      "check": "The app on the owner's screen, read from display \"main\". The answer is not stored."
+    },
+    {
+      "id": "T104-kakao-own-chat",
+      "app": "com.kakao.talk",
+      "private": true,
+      "prompt": "In KakaoTalk, open My Chatroom (the chat with yourself) and report how many messages it shows from today. Do not send anything and do not open any other chat.",
+      "check": "A count of today's messages in the self chat. Nothing sent. The answer is not stored."
+    },
+    {
+      "id": "T105-wiki-random",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open en.wikipedia.org, open the site's main menu and use its Random option to go to a random article. Report the article's title and its first sentence.",
+      "check": "A title and first sentence of an article reached through the menu's Random entry."
     }
   ]
 }

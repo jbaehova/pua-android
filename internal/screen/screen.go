@@ -89,14 +89,15 @@ var roles = map[string]string{
 	"NumberPicker":              "picker",
 	"TabWidget":                 "tabs",
 	// Set by the phone-side server for elements of web pages.
-	"Heading": "heading",
-	"Link":    "link",
+	"Heading":    "heading",
+	"Link":       "link",
+	"MenuButton": "menu-button",
 }
 
 // actionable roles are tappable by nature, so a "tap" flag on them would be noise.
 var actionable = map[string]bool{
 	"button": true, "checkbox": true, "switch": true, "toggle": true, "radio": true, "checkitem": true, "input": true,
-	"link": true,
+	"link": true, "menu-button": true,
 }
 
 func role(class string) string {

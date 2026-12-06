@@ -29,6 +29,7 @@ func TestNodeLine(t *testing.T) {
 		{"all flags in order", Node{Ref: 7, Role: "View", Text: "a", Flags: "clesXxfSDp"}, false, `@e7 group "a" [tap long edit scroll on off focused selected disabled password]`},
 		{"unchecked checkbox", Node{Ref: 8, Role: "CheckBox", ID: "checkbox", Flags: "cx"}, false, `@e8 checkbox #checkbox [off]`},
 		{"slider with its value and scale", Node{Ref: 46, Role: "SeekBar", Text: "90", Range: []float64{0, 1500, 900}}, false, `@e46 slider "90" value=900 (0 to 1500)`},
+		{"a web button that opens a menu", Node{Ref: 2, Role: "MenuButton", ID: "main-menu-input", Flags: "c"}, false, `@e2 menu-button #main-menu-input`},
 		{"coordinates", Node{Ref: 6, Role: "Button", Text: "7", Flags: "c", X: 161, Y: 1434}, true, `@e6 button "7" (161,1434)`},
 		{"quotes and whitespace", Node{Ref: 10, Role: "TextView", Text: "  say \"hi\"\n\tnow <b>&</b> \\ "}, false, `@e10 text "say \"hi\" now <b>&</b> \\"`},
 		{"long korean label is clipped by characters", Node{Ref: 11, Role: "Button", Text: strings.Repeat("가", 101)}, false, `@e11 button "` + strings.Repeat("가", 100) + `…"`},

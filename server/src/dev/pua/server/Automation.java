@@ -327,6 +327,9 @@ final class Automation {
                 o.put("web", true);
                 if ("heading".equals(web)) o.put("role", "Heading");
                 else if ("link".equals(web)) o.put("role", "Link");
+                // A button that opens a menu. Sites often give it no name (a hamburger icon), and "button" with
+                // an id says little about what it is for.
+                else if ("popUpButton".equals(web)) o.put("role", "MenuButton");
                 if (blockSeq != emittedSeq) o.put("brk", true);
             }
             emittedSeq = blockSeq;
