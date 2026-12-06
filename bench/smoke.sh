@@ -69,6 +69,9 @@ out=$(p tap Search)
 check "a ticking screen is read early" "$out" 'settled in [0-9]{1,3} ms|read after [0-9]+ ms'
 field=$(p observe | ref 'input .*hint="Search"')
 check "korean text goes into a field" "$(p set-text "$field" '런던')" 'input "런던"'
+# Waiting for the words just typed must wait for the results, not stop at the field that holds them.
+out=$(p batch '[{"do":"set_text","text":"London"},{"do":"wait","text":"London","timeoutMs":4000}]')
+check "wait looks past the field that was typed into" "$out" 'London / UK'
 p key back > /dev/null; p key back > /dev/null
 list=$(p observe)
 [[ "$list" == *'Add city'* ]] || { p key back > /dev/null; list=$(p observe); }
