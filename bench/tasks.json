@@ -665,6 +665,36 @@
       "app": "com.android.settings",
       "prompt": "In Settings, go to General management, then Date and time, and report the time zone shown. Then go back step by step to the first page of Settings and confirm you are there. Do not change anything.",
       "check": "The time zone (Korean Standard Time, GMT+9) and Settings back at its first page."
+    },
+    {
+      "id": "T112-coupang-options",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"양말\" and open a product that offers several options (such as colour or size). Report the product's name and the price of two different options. Do not add anything to the cart or buy anything.",
+      "check": "One product with the prices of two of its options, read from its page. Nothing in the cart."
+    },
+    {
+      "id": "T113-chrome-incognito",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open a new Incognito tab, load example.com in it and report the page's heading. Then close that Incognito tab so that no Incognito tab is left. Leave the normal tabs as they are.",
+      "check": "\"Example Domain\" read in an Incognito tab, and no Incognito tab left afterwards."
+    },
+    {
+      "id": "T114-wiki-history",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Hangul, open its revision history through the page's own controls and report the date and time of the most recent edit.",
+      "check": "The timestamp of the latest revision of the Hangul article, from its history page."
+    },
+    {
+      "id": "T115-pagination",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open news.ycombinator.com, go to the second page of stories with the link at the bottom of the list, and report the rank number and title of the first story on that page.",
+      "check": "Story number 31 and its title, from page 2 reached through the More link."
+    },
+    {
+      "id": "T116-ddg-search",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open duckduckgo.com, type \"height of Namsan Seoul\" into the search box on the page and run the search. Report the title of the first result and the height it or the page gives.",
+      "check": "A first result title and a height of about 262 m (or 270 m), from a search typed into DuckDuckGo's own box."
     }
   ]
 }
