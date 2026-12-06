@@ -60,6 +60,7 @@ Options:
   --main        Use the owner's screen instead of the agent screen
   --serial ID   Pick a phone when several are connected (or set ANDROID_SERIAL)
   --coords      Show element coordinates
+  --scroll      With a label: scroll down to find the element when it is not on screen
 `
 
 type args struct {
@@ -204,7 +205,9 @@ func run(argv []string) error {
 		action := map[string]string{"tap": "tap", "click": "tap", "long-press": "long_press", "type": "type", "set-text": "set_text"}[cmd]
 		var t string
 		if t, err = need(0, "a ref or label"); err == nil {
-			result, err = s.Act(target(t), action, strings.Join(rest[1:], " "), display)
+			tg := target(t)
+			_, tg.Scroll = a.flags["scroll"]
+			result, err = s.Act(tg, action, strings.Join(rest[1:], " "), display)
 		}
 	case "scroll":
 		dir, ref := "down", ""

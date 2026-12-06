@@ -99,6 +99,7 @@ The same operations are available as commands, which is handy for scripts and fo
 pua-android open Calculator        # starts on the hidden agent screen
 pua-android tap @e8                # by ref from the last screen
 pua-android tap Save               # or by visible text
+pua-android tap "About phone" --scroll   # scrolls down to find it
 pua-android type @e12 "장보기 목록"
 pua-android observe --main         # what you see on your own screen
 pua-android stop                   # release the agent screen now
@@ -113,7 +114,7 @@ Eight tools, with short definitions, so they cost little context in every model 
 | --- | --- |
 | `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot |
 | `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display` |
-| `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text |
+| `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text. With `scroll`, it scrolls down to find an element that is not on screen yet |
 | `press` | Press a key such as back or enter |
 | `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
 | `wait` | Wait until text appears or disappears |

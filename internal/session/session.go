@@ -26,6 +26,8 @@ type Result struct {
 type Target struct {
 	Ref   string
 	Label string
+	// Scroll makes a label search scroll down the screen when the element is not visible yet.
+	Scroll bool
 }
 
 // GestureArgs are the coordinates of a gesture. Nil means not given.
@@ -216,9 +218,12 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 		params["ref"] = ref
 	} else {
 		params["label"] = t.Label
+		if t.Scroll {
+			params["scroll"] = true
+		}
 	}
 	var r settled
-	if err := s.Phone.CallInto("act", params, 0, &r); err != nil {
+	if err := s.Phone.CallInto("act", params, 60*time.Second, &r); err != nil {
 		return Result{}, err
 	}
 	what := action
@@ -238,7 +243,7 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 
 // setTextWarning tells the agent that text went in through the last-resort method. Pasting is the reliable way,
 // and Android blocks the clipboard while the phone is locked.
-const setTextWarning = "Warning: the text was set directly, because pasting and key events did not work (pasting is blocked while the phone is locked). Some apps show such text without saving it, so check that it was kept. If it was not, tell the owner that this step needs the phone unlocked."
+const setTextWarning = "Warning: the text was set directly, because pasting and key events did not work (pasting is unavailable while the phone is locked, for example). Some apps show such text without saving it, so check that it was kept. If it was not, tell the owner that this step needs the phone unlocked."
 
 // Batch runs steps in order on the phone in one round trip. Steps are passed to the server as they are.
 func (s *Session) Batch(steps []map[string]any, display string) (Result, error) {

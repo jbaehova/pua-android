@@ -27,6 +27,7 @@ final class Rpc {
     private long STEP_FIRST_EVENT_MS = 250;
     private static final long LABEL_TIMEOUT_MS = 3000;
     private static final int MAX_STEPS = 30;
+    private static final int MAX_FIND_SCROLLS = 12;
     private static final long SETTLE_TIMEOUT_MS = 3000;
     private static final long OPEN_TIMEOUT_MS = 6000;
 
@@ -235,7 +236,7 @@ final class Rpc {
     private Done act(JSONObject p) throws Exception {
         int ref;
         if (p.has("label") && !p.has("ref")) {
-            ref = automation.findByLabel(display(p, true), p.getString("label"), p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
+            ref = findLabel(p);
         } else {
             ref = p.getInt("ref");
         }
@@ -268,6 +269,30 @@ final class Rpc {
         }
         done.info.put("via", via).put("ref", ref);
         return done;
+    }
+
+    /** Finds an element by label. With scroll set, it scrolls the screen down to look for one that is not there. */
+    private int findLabel(JSONObject p) throws Exception {
+        int d = display(p, true);
+        String label = p.getString("label");
+        boolean scroll = p.optBoolean("scroll", false);
+        try {
+            return automation.findByLabel(d, label, scroll ? 600 : p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
+        } catch (RpcError e) {
+            if (!scroll || !"label_not_found".equals(e.code)) throw e;
+        }
+        for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
+            long since = automation.now();
+            boolean moved = automation.scrollScreen(d, true);
+            automation.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+            try {
+                return automation.findByLabel(d, label, 300);
+            } catch (RpcError e) {
+                if (!"label_not_found".equals(e.code)) throw e;
+            }
+            if (!moved) break;
+        }
+        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, also after scrolling down to the end");
     }
 
     private Done key(JSONObject p) throws Exception {

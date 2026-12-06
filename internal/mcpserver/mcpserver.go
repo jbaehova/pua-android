@@ -172,7 +172,7 @@ var (
 	stepKinds    = []string{"tap", "long_press", "type", "set_text", "scroll_down", "scroll_up", "press", "open", "wait",
 		"tap_xy", "double_tap_xy", "pinch_open", "pinch_close", "swipe", "scroll"}
 	// stepKeys are the step fields passed on to the phone. Anything else an agent adds is dropped.
-	stepKeys = []string{"do", "ref", "label", "text", "app", "key", "x", "y", "x2", "y2", "direction", "gone", "timeoutMs"}
+	stepKeys = []string{"do", "ref", "label", "scroll", "text", "app", "key", "x", "y", "x2", "y2", "direction", "gone", "timeoutMs"}
 )
 
 func enumSchema(values []string) string {
@@ -217,6 +217,7 @@ func tools() []tool {
 			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it. Returns what changed.",
 			schema: objectSchema(`"ref":{"type":"string","description":"Element ref, like @e12"},`+
 				`"label":{"type":"string","description":"Visible text of the element, if you have no ref"},`+
+				`"scroll":{"type":"boolean","description":"With label: scroll down to find it"},`+
 				`"action":`+enumSchema(actions)+`,`+
 				`"text":{"type":"string","description":"For type and set_text"},`+displayProp, "action"),
 			call: callAct,
@@ -228,7 +229,7 @@ func tools() []tool {
 				"Stops at the first failing step.",
 			schema: objectSchema(`"steps":{"type":"array","minItems":1,"maxItems":30,"items":{"type":"object","properties":{`+
 				`"do":`+enumSchema(stepKinds)+`,`+
-				`"ref":{"type":"string"},"label":{"type":"string"},`+
+				`"ref":{"type":"string"},"label":{"type":"string"},"scroll":{"type":"boolean"},`+
 				`"text":{"type":"string","description":"For type, set_text and wait"},`+
 				`"app":{"type":"string","description":"For open"},`+
 				`"key":{"type":"string","description":"For press"},`+
@@ -382,6 +383,7 @@ func callAct(h *handler, args json.RawMessage) *mcp.CallToolResult {
 	var a struct {
 		Ref     string `json:"ref"`
 		Label   string `json:"label"`
+		Scroll  bool   `json:"scroll"`
 		Action  string `json:"action"`
 		Text    string `json:"text"`
 		Display string `json:"display"`
@@ -397,7 +399,7 @@ func callAct(h *handler, args json.RawMessage) *mcp.CallToolResult {
 		return invalid(err)
 	}
 	return h.run(func(s phoneSession) (session.Result, error) {
-		return s.Act(session.Target{Ref: a.Ref, Label: a.Label}, a.Action, a.Text, d)
+		return s.Act(session.Target{Ref: a.Ref, Label: a.Label, Scroll: a.Scroll}, a.Action, a.Text, d)
 	})
 }
 

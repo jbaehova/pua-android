@@ -441,6 +441,9 @@ final class Automation {
         }
         int display = displayOf(ref);
         String current = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
+        if (inNumberPicker(n) && !"set".equals(method)) {
+            return enterPicker(n, current, text, display);
+        }
         switch (method) {
             case "auto":
                 return enterAuto(n, current, text, append, display);
@@ -495,6 +498,83 @@ final class Automation {
         }
         setTextOn(n, expected);
         return "set";
+    }
+
+    /** A number picker's field: a child of a NumberPicker, or the edit field the picker swaps in while editing. */
+    private static boolean inNumberPicker(AccessibilityNodeInfo n) {
+        String id = n.getViewIdResourceName();
+        if (id != null && id.endsWith("numberpicker_input")) return true;
+        AccessibilityNodeInfo parent = n.getParent();
+        return parent != null && parent.getClassName() != null && parent.getClassName().toString().endsWith("NumberPicker");
+    }
+
+    /**
+     * Enters a number into a number picker's field. Such a field reads as "03, Minute": the value plus a label,
+     * and it accepts neither set text nor paste. Clicking it switches the picker to edit mode, which can replace
+     * the node, and digits typed as keys then go in. The result is checked on whichever field carries the label.
+     */
+    private String enterPicker(AccessibilityNodeInfo n, String current, String text, int display) throws Exception {
+        String digits = text.trim();
+        if (!digits.matches("\\d{1,4}")) {
+            throw new RpcError("not_a_number", "this is a number picker. Give the number only, for example 07");
+        }
+        int comma = current.indexOf(',');
+        String label = comma >= 0 ? current.substring(comma) : "";
+        n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        SystemClock.sleep(250);
+        AccessibilityNodeInfo field = pickerField(display, label);
+        if (field == null) field = n;
+        if (!field.isFocused()) {
+            field.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            SystemClock.sleep(150);
+        }
+        field.refresh();
+        String now = field.getText() == null ? "" : field.getText().toString();
+        int valueEnd = now.indexOf(',') >= 0 ? now.indexOf(',') : now.length();
+        select(field, 0, valueEnd);
+        typeKeys(digits, display);
+        int wanted = Integer.parseInt(digits);
+        long start = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - start < 800) {
+            clearCache();
+            AccessibilityNodeInfo f = pickerField(display, label);
+            if (f != null && f.getText() != null) {
+                String t = f.getText().toString();
+                int end = t.indexOf(',') >= 0 ? t.indexOf(',') : t.length();
+                String value = t.substring(0, end).trim();
+                if (value.matches("\\d+") && Integer.parseInt(value) == wanted) return "keys";
+            }
+            SystemClock.sleep(60);
+        }
+        throw new RpcError("action_failed", "the number picker did not take " + digits + ". Tap its up and down buttons, or scroll it");
+    }
+
+    /** Finds the editable picker field on a display whose text ends with the label, such as ", Minute". */
+    private AccessibilityNodeInfo pickerField(int display, String label) {
+        SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
+        List<AccessibilityWindowInfo> windows = all.get(display < 0 ? 0 : display);
+        if (windows == null) return null;
+        for (AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo root = w.getRoot();
+            AccessibilityNodeInfo f = root == null ? null : findPickerField(root, label, 0);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private static AccessibilityNodeInfo findPickerField(AccessibilityNodeInfo n, String label, int depth) {
+        if (depth > 40) return null;
+        if (n.isEditable() && n.isVisibleToUser() && inNumberPicker(n)) {
+            String t = n.getText() == null ? "" : n.getText().toString();
+            if (label.isEmpty() ? n.isFocused() : t.endsWith(label)) return n;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c == null) continue;
+            AccessibilityNodeInfo f = findPickerField(c, label, depth + 1);
+            if (f != null) return f;
+        }
+        return null;
     }
 
     private static boolean hasText(AccessibilityNodeInfo n, String expected) {
@@ -614,8 +694,31 @@ final class Automation {
             // move nothing, so check that the content changed before settling on one.
             String before = signature(n);
             if (!n.performAction(action)) continue;
-            SystemClock.sleep(120);
-            n.refresh();
+            if (changed(n, before, 500)) return true;
+        }
+        // No scroll action moved anything. Web pages often ignore them, so try a swipe on the best candidate.
+        AccessibilityNodeInfo n = found.get(0);
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        String before = signature(n);
+        int x = r.centerX();
+        int from = r.top + Math.round(r.height() * (forward ? 0.72f : 0.28f));
+        int to = r.top + Math.round(r.height() * (forward ? 0.28f : 0.72f));
+        try {
+            swipe(x, from, x, to, 250, display);
+        } catch (Exception e) {
+            return false;
+        }
+        return changed(n, before, 700);
+    }
+
+    /** Waits for a node's content to differ from a signature taken before an action. */
+    private boolean changed(AccessibilityNodeInfo n, String before, long timeoutMs) {
+        long start = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - start < timeoutMs) {
+            SystemClock.sleep(80);
+            clearCache();
+            if (!n.refresh()) return true;
             if (!signature(n).equals(before)) return true;
         }
         return false;
@@ -637,8 +740,8 @@ final class Automation {
     }
 
     private static void appendSignature(AccessibilityNodeInfo n, StringBuilder b, int[] count) {
-        if (count[0] > 40) return;
-        for (int i = 0; i < n.getChildCount() && count[0] <= 40; i++) {
+        if (count[0] > 120) return;
+        for (int i = 0; i < n.getChildCount() && count[0] <= 120; i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c == null || !c.isVisibleToUser()) continue;
             count[0]++;
