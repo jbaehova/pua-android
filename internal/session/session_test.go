@@ -223,6 +223,27 @@ func TestGestureScalesScreenshotCoordinates(t *testing.T) {
 	}
 }
 
+func TestGestureTakesElementsInsteadOfCoordinates(t *testing.T) {
+	s, f := newSession(t, map[string]string{"swipe": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300}`})
+	r, err := s.Gesture("drag", GestureArgs{Ref: "@e117", Ref2: "@e114"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Did drag on @e117 to @e114.")
+	p := f.last("swipe")
+	if p["ref"] != float64(117) || p["ref2"] != float64(114) || p["drag"] != true {
+		t.Errorf("swipe params = %v", p)
+	}
+	for _, k := range []string{"x", "y", "x1", "y1", "x2", "y2"} {
+		if _, has := p[k]; has {
+			t.Errorf("swipe params carry %s although elements were named: %v", k, p)
+		}
+	}
+	if _, err := s.Gesture("drag", GestureArgs{Ref: "@e117"}); err == nil || !strings.Contains(err.Error(), "x2") {
+		t.Errorf("drag without an end: err = %v", err)
+	}
+}
+
 func TestWaitSaysWhetherTheTextCame(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"timedOut":true,"waitedMs":3050}`})
 	r, err := s.Wait("Saved", false, 3000, "")

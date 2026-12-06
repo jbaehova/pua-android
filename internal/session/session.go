@@ -35,6 +35,8 @@ type Target struct {
 // GestureArgs are the coordinates of a gesture. Nil means not given.
 type GestureArgs struct {
 	X, Y, X2, Y2 *int
+	// Ref names an element to use instead of X and Y, and Ref2 one instead of X2 and Y2.
+	Ref, Ref2 string
 	// Direction is "up" or "down", for scroll.
 	Direction string
 	Display   string
@@ -415,7 +417,7 @@ func (s *Session) Key(key, display string) (Result, error) {
 	return s.changed(&r, fmt.Sprintf("Pressed %s.", key), false), nil
 }
 
-// Gesture performs tap, long_press, double_tap, swipe, scroll, pinch_open or pinch_close.
+// Gesture performs tap, long_press, double_tap, swipe, drag, scroll, pinch_open or pinch_close.
 func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 	display := disp(a.Display)
 	if a.FromScreenshot {
@@ -435,6 +437,10 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 	var missing string
 	need := func(v *int, name string) int {
 		if v == nil {
+			// An element stands in for the point.
+			if (a.Ref != "" && (name == "x" || name == "y")) || (a.Ref2 != "" && (name == "x2" || name == "y2")) {
+				return 0
+			}
 			if missing == "" {
 				missing = name
 			}
@@ -462,8 +468,11 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 		if kind == "pinch_close" {
 			params["direction"] = "out"
 		}
-	case "swipe":
+	case "swipe", "drag":
 		method = "swipe"
+		if kind == "drag" {
+			params["drag"] = true
+		}
 		params["x1"], params["y1"] = need(a.X, "x"), need(a.Y, "y")
 		params["x2"], params["y2"] = need(a.X2, "x2"), need(a.Y2, "y2")
 	case "scroll":
@@ -476,7 +485,34 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 		return Result{}, fmt.Errorf("unknown gesture %q", kind)
 	}
 	if missing != "" {
-		return Result{}, fmt.Errorf("%s needs %s", kind, missing)
+		return Result{}, fmt.Errorf("%s needs %s, or an element", kind, missing)
+	}
+	at := ""
+	if a.X != nil && a.Y != nil {
+		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
+	}
+	for _, e := range []struct{ ref, key, word string }{{a.Ref, "ref", " from "}, {a.Ref2, "ref2", " to "}} {
+		if e.ref == "" || kind == "scroll" {
+			continue
+		}
+		n, err := screen.ParseRef(e.ref)
+		if err != nil {
+			return Result{}, err
+		}
+		if e.key == "ref" && a.X == nil {
+			delete(params, "x")
+			delete(params, "y")
+			delete(params, "x1")
+			delete(params, "y1")
+			params["ref"] = n
+			at = fmt.Sprintf(" on @e%d", n)
+		}
+		if e.key == "ref2" && a.X2 == nil {
+			delete(params, "x2")
+			delete(params, "y2")
+			params["ref2"] = n
+			at += fmt.Sprintf(" to @e%d", n)
+		}
 	}
 	var r settled
 	if err := s.Phone.CallInto(method, params, 0, &r); err != nil {
@@ -486,10 +522,6 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 		return s.changed(&r, fmt.Sprintf("Scrolled %s, but nothing moved (end of the list).", params["direction"]), false), nil
 	}
 	r.scrolled = kind == "scroll" || kind == "swipe"
-	at := ""
-	if a.X != nil && a.Y != nil {
-		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
-	}
 	return s.changed(&r, fmt.Sprintf("Did %s%s.", kind, at), false), nil
 }
 

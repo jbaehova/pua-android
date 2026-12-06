@@ -48,6 +48,7 @@ Commands:
   key <name>                   back, enter, delete, tab, search, escape; home and recents on --main
   tap-xy <x> <y>               Tap at coordinates
   swipe <x1> <y1> <x2> <y2>    Swipe between two points
+  drag <x1> <y1> <x2> <y2>     Hold, then move: reorders rows and moves things
   double-tap <x> <y>
   zoom-in <x> <y>              Two-finger pinch around a point; zoom-out is the reverse
   wait [text] [--gone] [--timeout MS]
@@ -245,12 +246,12 @@ func run(argv []string) error {
 		if g, err = xy(); err == nil {
 			result, err = s.Gesture(kind, g)
 		}
-	case "swipe":
+	case "swipe", "drag":
 		var g session.GestureArgs
 		if g, err = xy(); err == nil {
 			if g.X2, err = num(2, "x2"); err == nil {
 				if g.Y2, err = num(3, "y2"); err == nil {
-					result, err = s.Gesture("swipe", g)
+					result, err = s.Gesture(cmd, g)
 				}
 			}
 		}

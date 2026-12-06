@@ -172,11 +172,11 @@ const (
 
 var (
 	actions      = []string{"tap", "long_press", "type", "set_text", "scroll_down", "scroll_up"}
-	gestureKinds = []string{"tap", "long_press", "double_tap", "swipe", "scroll", "pinch_open", "pinch_close"}
+	gestureKinds = []string{"tap", "long_press", "double_tap", "swipe", "drag", "scroll", "pinch_open", "pinch_close"}
 	stepKinds    = []string{"tap", "long_press", "type", "set_text", "scroll_down", "scroll_up", "press", "open", "wait",
-		"tap_xy", "double_tap_xy", "pinch_open", "pinch_close", "swipe", "scroll"}
+		"tap_xy", "double_tap_xy", "pinch_open", "pinch_close", "swipe", "drag", "scroll"}
 	// stepKeys are the step fields passed on to the phone. Anything else an agent adds is dropped.
-	stepKeys = []string{"do", "ref", "label", "scroll", "text", "app", "key", "x", "y", "x2", "y2", "direction", "gone", "timeoutMs"}
+	stepKeys = []string{"do", "ref", "ref2", "label", "scroll", "text", "app", "key", "x", "y", "x2", "y2", "direction", "gone", "timeoutMs"}
 )
 
 func enumSchema(values []string) string {
@@ -220,7 +220,7 @@ func tools() []tool {
 		},
 		{
 			name:        "act",
-			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it; without ref or label they go to the focused field. Returns what changed.",
+			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it; without ref or label they go to the focused field. On a slider, set_text sets its value: a number or a percent. Returns what changed.",
 			schema: objectSchema(`"ref":{"type":"string","description":"Element ref, like @e12"},`+
 				`"label":{"type":"string","description":"Visible text of the element, if you have no ref"},`+
 				`"scroll":{"type":"boolean","description":"With label: scroll down to find it"},`+
@@ -252,8 +252,8 @@ func tools() []tool {
 		{
 			name: "gesture",
 			description: "Coordinate fallback: tap, long_press or double_tap at x,y; pinch_open (zoom in) or pinch_close (zoom out) around x,y; " +
-				"swipe from x,y to x2,y2; or scroll the screen up or down. Screen pixels, or the last screenshot's pixels with fromScreenshot.",
-			schema: objectSchema(`"type":`+enumSchema(gestureKinds)+`,"fromScreenshot":{"type":"boolean"},`+xyProps+`,`+displayProp, "type"),
+				"swipe from x,y to x2,y2, or drag (hold first, to move or reorder something); or scroll the screen up or down. Screen pixels, or the last screenshot's pixels with fromScreenshot. An element's middle can stand in for a point: ref for x,y and ref2 for x2,y2.",
+			schema: objectSchema(`"type":`+enumSchema(gestureKinds)+`,"fromScreenshot":{"type":"boolean"},`+xyProps+`,"ref":{"type":"string"},"ref2":{"type":"string"},`+displayProp, "type"),
 			call:   callGesture,
 		},
 		{
@@ -485,6 +485,8 @@ func callGesture(h *handler, args json.RawMessage) *mcp.CallToolResult {
 		Y2             *integer `json:"y2"`
 		Direction      string   `json:"direction"`
 		Display        string   `json:"display"`
+		Ref            string   `json:"ref"`
+		Ref2           string   `json:"ref2"`
 	}
 	if err := decode(args, &a); err != nil {
 		return invalid(err)
@@ -503,7 +505,7 @@ func callGesture(h *handler, args json.RawMessage) *mcp.CallToolResult {
 	}
 	g := session.GestureArgs{
 		X: intPtr(a.X), Y: intPtr(a.Y), X2: intPtr(a.X2), Y2: intPtr(a.Y2),
-		Direction: a.Direction, Display: d, FromScreenshot: a.FromScreenshot,
+		Direction: a.Direction, Display: d, FromScreenshot: a.FromScreenshot, Ref: a.Ref, Ref2: a.Ref2,
 	}
 	return h.run(func(s phoneSession) (session.Result, error) { return s.Gesture(a.Type, g) })
 }

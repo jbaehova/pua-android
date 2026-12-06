@@ -285,7 +285,7 @@ final class Displays {
         cmd.add("--display");
         cmd.add(String.valueOf(display));
         String pkg = null;
-        String settings = Targets.settingsAction(target);
+        String[] settings = Targets.settingsPage(target);
         if (target.trim().toLowerCase(Locale.ROOT).startsWith("settings:") && settings == null) {
             // No direct page by that name: open Settings itself, so the agent can go on from there in the same call.
             result.put("unknownSettingsPage", Targets.settingsPages());
@@ -300,8 +300,8 @@ final class Displays {
             result.put("package", pkg).put("shortcut", true);
         } else if (settings != null) {
             cmd.add("-a");
-            cmd.add(settings);
-            pkg = "com.android.settings";
+            cmd.add(settings[0]);
+            pkg = settings[1];
             result.put("package", pkg);
         } else if (target.contains("://")) {
             cmd.add("-a");

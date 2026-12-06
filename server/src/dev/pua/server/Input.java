@@ -59,6 +59,26 @@ final class Input {
         inject(motion(down, down + durationMs, MotionEvent.ACTION_UP, x2, y2, display));
     }
 
+    /** Press, hold until the app picks the thing up, move, and let go: for reordering rows and moving sliders. */
+    void drag(int x1, int y1, int x2, int y2, int display) throws Exception {
+        long down = SystemClock.uptimeMillis();
+        inject(motion(down, down, MotionEvent.ACTION_DOWN, x1, y1, display));
+        SystemClock.sleep(650);
+        long moveMs = 700;
+        long begin = SystemClock.uptimeMillis();
+        int steps = (int) (moveMs / 16);
+        for (int i = 1; i <= steps; i++) {
+            float t = (float) i / steps;
+            long at = begin + (long) (moveMs * t);
+            long now = SystemClock.uptimeMillis();
+            if (at > now) SystemClock.sleep(at - now);
+            inject(motion(down, at, MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, display));
+        }
+        // Rest on the target before letting go, or lists drop the row one place short.
+        SystemClock.sleep(250);
+        inject(motion(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x2, y2, display));
+    }
+
     void doubleTap(int x, int y, int display) throws Exception {
         tap(x, y, display);
         SystemClock.sleep(70);

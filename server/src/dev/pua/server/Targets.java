@@ -117,7 +117,7 @@ final class Targets {
             {"bluetooth", "android.settings.BLUETOOTH_SETTINGS"},
             {"sound", "android.settings.SOUND_SETTINGS"},
             {"notifications", "android.settings.NOTIFICATION_SETTINGS"},
-            {"battery", "android.intent.action.POWER_USAGE_SUMMARY"},
+            {"battery", "com.samsung.android.sm.ACTION_BATTERY", "android.intent.action.POWER_USAGE_SUMMARY"},
             {"apps", "android.settings.MANAGE_APPLICATIONS_SETTINGS"},
             {"location", "android.settings.LOCATION_SOURCE_SETTINGS"},
             {"date", "android.settings.DATE_SETTINGS"},
@@ -140,11 +140,22 @@ final class Targets {
             {"default-apps", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS"},
     };
 
-    static String settingsAction(String target) {
+    /**
+     * The intent action and the package behind settings:NAME, or null when there is no such page. A page can list
+     * several actions, a phone maker's own first: the first one this phone has is used.
+     */
+    static String[] settingsPage(String target) {
         String t = target.trim().toLowerCase(Locale.ROOT);
         if (!t.startsWith("settings:")) return null;
         String page = t.substring("settings:".length()).trim();
-        for (String[] e : SETTINGS_PAGES) if (e[0].equals(page)) return e[1];
+        for (String[] e : SETTINGS_PAGES) {
+            if (!e[0].equals(page)) continue;
+            for (int i = 1; i < e.length; i++) {
+                String[] lines = Displays.exec("cmd", "package", "resolve-activity", "--brief", "-a", e[i]).trim().split("\n");
+                String handler = lines[lines.length - 1].trim();
+                if (handler.contains("/")) return new String[] {e[i], handler.substring(0, handler.indexOf('/'))};
+            }
+        }
         return null;
     }
 

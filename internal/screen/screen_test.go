@@ -27,6 +27,7 @@ func TestNodeLine(t *testing.T) {
 		{"editable non-input", Node{Ref: 5, Role: "View", Text: "x", Flags: "e"}, false, `@e5 group "x" [edit]`},
 		{"all flags in order", Node{Ref: 7, Role: "View", Text: "a", Flags: "clesXxfSDp"}, false, `@e7 group "a" [tap long edit scroll on off focused selected disabled password]`},
 		{"unchecked checkbox", Node{Ref: 8, Role: "CheckBox", ID: "checkbox", Flags: "cx"}, false, `@e8 checkbox #checkbox [off]`},
+		{"slider with its value and scale", Node{Ref: 46, Role: "SeekBar", Text: "90", Range: []float64{0, 1500, 900}}, false, `@e46 slider "90" value=900 (0 to 1500)`},
 		{"coordinates", Node{Ref: 6, Role: "Button", Text: "7", Flags: "c", X: 161, Y: 1434}, true, `@e6 button "7" (161,1434)`},
 		{"quotes and whitespace", Node{Ref: 10, Role: "TextView", Text: "  say \"hi\"\n\tnow <b>&</b> \\ "}, false, `@e10 text "say \"hi\" now <b>&</b> \\"`},
 		{"long korean label is clipped by characters", Node{Ref: 11, Role: "Button", Text: strings.Repeat("가", 101)}, false, `@e11 button "` + strings.Repeat("가", 100) + `…"`},
@@ -238,6 +239,19 @@ func TestShownLeavesOutChildrenThatRepeatTheirParent(t *testing.T) {
 	next := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: append([]Node{}, nodes[:5]...)}}}
 	if text, full := Diff(snap, next, Options{AgentDisplay: 2}); full || !strings.HasSuffix(text, "(no visible change)") {
 		t.Errorf("Diff of the same folded screen = %q, full=%v", text, full)
+	}
+}
+
+func TestDiffShowsTheScreenWhenRowsChangePlaces(t *testing.T) {
+	row := func(ref int, name string) Node { return Node{Ref: ref, Depth: 0, Role: "TextView", Text: name} }
+	prev := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "clock", Nodes: []Node{row(1, "San Francisco"), row(2, "Seoul"), row(3, "London")}}}}
+	next := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "clock", Nodes: []Node{row(2, "Seoul"), row(1, "San Francisco"), row(3, "London")}}}}
+	got, full := Diff(prev, next, Options{AgentDisplay: 2})
+	if !full || !strings.Contains(got, "@e2 text \"Seoul\"\n@e1 text \"San Francisco\"") {
+		t.Errorf("Diff() = %q, full=%v; want the whole screen in its new order", got, full)
+	}
+	if got, full := Diff(prev, prev, Options{AgentDisplay: 2}); full || !strings.HasSuffix(got, "(no visible change)") {
+		t.Errorf("Diff() of the same screen = %q, full=%v", got, full)
 	}
 }
 
