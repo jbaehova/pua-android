@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# A quick end-to-end check of pua-android against a real phone, without any model: about a minute of scripted
+# steps through the CLI, each with an expected result. Run it after changing the server or the screen format.
+#
+# It uses system apps and one public web page, and puts back what it changes (media volume, world clock order).
+# The checks are written for a Galaxy with an English interface, with at least two cities in Clock's world clock.
+# Usage: bench/smoke.sh
+export ANDROID_SERIAL="${ANDROID_SERIAL:-$(adb devices -l | awk '/ usb:/{print $1; exit}')}"
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PUA="$ROOT/bin/pua-android"
+[[ -x "$PUA" ]] || { echo "build the host first: make build (or go build -o bin/ ./cmd/pua-android)" >&2; exit 1; }
+p() { "$PUA" "$@" 2>&1; }
+ref() { grep -E "$1" | grep -oE "@e[0-9]+" | head -1; }
+
+passed=0; failed=0
+# check NAME TEXT PATTERN: passes when TEXT matches the extended regular expression PATTERN.
+check() {
+  if grep -qE -- "$3" <<< "$2"; then passed=$((passed + 1)); echo "ok    $1"
+  else failed=$((failed + 1)); echo "FAIL  $1"; echo "      wanted: $3"; echo "      got:    $(head -c 300 <<< "$2" | tr '\n' ' ')"; fi
+}
+# The focused window of the owner's own screen (display 0), without the window's id.
+focus() {
+  adb shell dumpsys window displays 2>/dev/null | tr -d '\r' |
+    awk '/mDisplayId=/ { own = ($0 ~ /mDisplayId=0( |$)/) } own && /mCurrentFocus=/ { sub(/.* u0 /, ""); sub(/}.*/, ""); print; exit }'
+}
+media() { adb shell cmd media_session volume --stream 3 --get 2>/dev/null | grep -oE 'volume is [0-9]+' | tr -d '\r'; }
+
+owner_before=$(focus)
+media_before=$(media)
+
+# Calculator: several steps in one call, tapped by label.
+p open Calculator > /dev/null
+out=$(p batch '[{"do":"tap","label":"C"},{"do":"tap","label":"2"},{"do":"tap","label":"+"},{"do":"tap","label":"3"},{"do":"tap","label":"="}]')
+check "batch of taps by label" "$out" 'Ran 5 steps'
+check "calculator shows the result" "$(p observe)" 'input "5 Calculation result"'
+p tap C > /dev/null
+
+# Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
+check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
+check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
+check "back" "$(p key back)" 'agent screen: Display'
+check "several screens in one read" "$(p observe --more 1)" 'scrolled down \(1\).*|back where it started'
+check "unknown settings page opens Settings" "$(p open settings:nosuchpage)" 'There is no direct page settings:nosuchpage'
+check "unknown app names the problem" "$(p open zzz-no-such-app)" 'no installed app matches'
+
+# A pause.
+check "wait without text pauses" "$(p wait --timeout 400)" 'Paused for [0-9]+ ms'
+
+# Slider: read, set by percent, set back, and compare with the phone's real media volume.
+p open settings:sound > /dev/null
+vol=$(p tap Volume --scroll)
+slider=$(grep -A1 'text "Media"' <<< "$vol" | ref 'slider')
+start=$(grep -A1 'text "Media"' <<< "$vol" | grep -oE 'value=[0-9]+' | cut -d= -f2)
+check "slider shows its value" "$vol" 'slider "[0-9]+" value=[0-9]+ \(0 to [0-9]+\)'
+if [[ -n "$slider" && -n "$start" ]]; then
+  check "slider set by percent" "$(p set-text "$slider" '50%')" 'value=750 \(0 to 1500\)'
+  p set-text "$slider" "$start" > /dev/null
+  check "media volume is back where it was" "$(media)" "^${media_before}\$"
+else
+  failed=$((failed + 1)); echo "FAIL  media slider not found"
+fi
+
+# Clock: a screen that never settles, typing into the focused field, a long press and a drag.
+p open Clock > /dev/null
+p tap 'World clock' > /dev/null
+p tap 'Add city' > /dev/null
+out=$(p tap Search)
+check "a ticking screen is read early" "$out" 'settled in [0-9]{1,3} ms|read after [0-9]+ ms'
+field=$(p observe | ref 'input .*hint="Search"')
+check "korean text goes into a field" "$(p set-text "$field" '런던')" 'input "런던"'
+p key back > /dev/null; p key back > /dev/null
+list=$(p observe)
+[[ "$list" == *'Add city'* ]] || { p key back > /dev/null; list=$(p observe); }
+# A city's row reads: group "San Francisco | 17 hours behind | 03:14".
+first=$(grep -oE 'group "[^"|]+ \| [^"]*(behind|ahead|Local time zone)' <<< "$list" | head -1 | cut -d'"' -f2 | sed 's/ |.*//')
+if [[ -n "$first" ]]; then
+  out=$(p long-press "$first")
+  check "long press opens the selection with its Delete bar" "$out" 'button "Delete"'
+  handles=$(p observe --coords | grep -E 'drag to reorder' | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
+  a=$(sed -n 1p <<< "$handles"); b=$(sed -n 2p <<< "$handles")
+  if [[ -n "$a" && -n "$b" ]]; then
+    order() { p observe | grep -oE 'button "[^,"]+, Double tap and hold' | cut -d'"' -f2 | cut -d, -f1 | head -2 | tr '\n' '>'; }
+    before=$(order)
+    p drag "${b%,*}" "${b#*,}" "${a%,*}" "$(( ${a#*,} - 100 ))" > /dev/null
+    after=$(order)
+    check "drag moves a row" "$after" "^${before#*>}${before%%>*}>\$"
+    p drag "${b%,*}" "${b#*,}" "${a%,*}" "$(( ${a#*,} - 100 ))" > /dev/null
+    check "second drag puts it back" "$(order)" "^${before}\$"
+  else
+    echo "skip  drag (fewer than two cities in the world clock)"
+  fi
+  p tap Cancel > /dev/null
+else
+  echo "skip  long press and drag (no city in the world clock)"
+fi
+
+# Web: text joined into lines, a link followed by touch, back, scrolling.
+web=$(p open 'https://en.wikipedia.org/wiki/Seoul')
+check "web headings are named" "$web" 'heading "Seoul"'
+check "web text carries its links inline" "$web" 'text ".*\{@e[0-9]+ capital\}'
+check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5000)" 'Capital city'
+check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
+check "web page scrolls" "$(p scroll down)" 'Did scroll'
+
+# Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
+check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
+check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'
+check "the owner's screen kept its app" "$(focus)" "^$(sed 's/[][\\.*^$(){}+?|/]/\\&/g' <<< "$owner_before")\$"
+
+echo
+echo "$passed passed, $failed failed"
+[[ $failed -eq 0 ]]
