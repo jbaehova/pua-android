@@ -1,0 +1,11 @@
+{
+  "name": "pua-android-bench",
+  "private": true,
+  "type": "module",
+  "description": "Phase 0 baseline harness: runs the same phone tasks through existing tools with Claude Code headless",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@mobilenext/mobile-mcp": "1.0.21",
+    "agent-device": "0.21.46"
+  }
+}

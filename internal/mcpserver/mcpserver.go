@@ -1,0 +1,512 @@
+// Package mcpserver is the MCP server over stdio. It connects to the phone on the first tool call and
+// reconnects by itself.
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"strings"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jbaehova/pua-android/internal/adb"
+	"github.com/jbaehova/pua-android/internal/phone"
+	"github.com/jbaehova/pua-android/internal/session"
+)
+
+const instructions = `pua-android controls the owner's Android phone.
+Apps you open run on the agent screen, a hidden display, so the owner can keep using the phone. Use display "main" only to read or act on what the owner sees.
+Start with open or observe. Act on elements by ref (@e12) with act; every action returns only what changed. When you already know several steps, send them together with batch. Use gesture with coordinates only when no element fits.
+Never pay, buy, send messages to other people or change security settings unless the owner asked for that exact action. pua-android also refuses payment, order and transfer buttons, sending outside chats the owner allowed, password fields and banking apps; when it says a step needs the owner, stop and tell the owner.
+If an app does not take your input, say so instead of reaching the goal through another app or an assistant such as Gemini.`
+
+const reconnected = "(Reconnected to the phone. Refs from before may have changed.)\n"
+
+// Run serves MCP on stdin and stdout until the client closes stdin or ctx is cancelled, then releases the agent
+// screen. serial may be empty.
+func Run(ctx context.Context, serial string) error {
+	h := &handler{connect: func() (phoneSession, func(), error) {
+		p, err := phone.Connect(serial)
+		if err != nil {
+			return nil, nil, err
+		}
+		return session.New(p, false), p.Close, nil
+	}}
+	err := newServer(h).Run(ctx, &mcp.StdioTransport{})
+	// Release the agent screen now instead of waiting for the phone-side idle timeout.
+	h.stop()
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) || errors.Is(err, mcp.ErrConnectionClosed) {
+		return nil
+	}
+	return err
+}
+
+// phoneSession is the part of *session.Session the tools use. Tests replace it with a fake.
+type phoneSession interface {
+	Observe(display string, screenshot bool) (session.Result, error)
+	Open(app, display string) (session.Result, error)
+	Act(t session.Target, action, text, display string) (session.Result, error)
+	Batch(steps []map[string]any, display string) (session.Result, error)
+	Key(key, display string) (session.Result, error)
+	Gesture(kind string, a session.GestureArgs) (session.Result, error)
+	Wait(text string, gone bool, timeoutMs int, display string) (session.Result, error)
+	Apps() (session.Result, error)
+	Stop() bool
+}
+
+// handler owns the one session of this server. The session is not safe for concurrent use, so every tool call
+// holds mu from start to end.
+type handler struct {
+	// connect opens a session and returns a function that closes its connection without stopping the server.
+	connect func() (phoneSession, func(), error)
+
+	mu    sync.Mutex
+	sess  phoneSession
+	close func()
+}
+
+func (h *handler) session() (phoneSession, error) {
+	if h.sess == nil {
+		s, closeFn, err := h.connect()
+		if err != nil {
+			return nil, err
+		}
+		h.sess, h.close = s, closeFn
+	}
+	return h.sess, nil
+}
+
+func (h *handler) drop() {
+	if h.close != nil {
+		h.close()
+	}
+	h.sess, h.close = nil, nil
+}
+
+func (h *handler) attempt(fn func(phoneSession) (session.Result, error)) (session.Result, error) {
+	s, err := h.session()
+	if err != nil {
+		return session.Result{}, err
+	}
+	return fn(s)
+}
+
+// run performs one tool call, reconnecting once when the phone connection dropped.
+func (h *handler) run(fn func(phoneSession) (session.Result, error)) *mcp.CallToolResult {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, err := h.attempt(fn)
+	if isDisconnected(err) {
+		h.drop()
+		r, err = h.attempt(fn)
+		if err == nil {
+			r.Text = reconnected + r.Text
+		}
+	}
+	if err != nil {
+		// A connection lost mid-action is not retried, since the action may have happened. Drop the dead
+		// session so the next call reconnects.
+		var pe *phone.Error
+		if errors.As(err, &pe) && pe.Code == "connection_lost" {
+			h.drop()
+		}
+		return toError(err)
+	}
+	return toContent(r)
+}
+
+// stop releases the agent screen and stops the phone-side server, when a session was opened.
+func (h *handler) stop() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sess != nil {
+		h.sess.Stop()
+		h.sess, h.close = nil, nil
+	}
+}
+
+func isDisconnected(err error) bool {
+	var pe *phone.Error
+	return errors.As(err, &pe) && pe.Code == "disconnected"
+}
+
+func toContent(r session.Result) *mcp.CallToolResult {
+	content := []mcp.Content{&mcp.TextContent{Text: r.Text}}
+	if len(r.Image) > 0 {
+		content = append(content, &mcp.ImageContent{Data: r.Image, MIMEType: "image/jpeg"})
+	}
+	return &mcp.CallToolResult{Content: content}
+}
+
+func toError(err error) *mcp.CallToolResult {
+	text := err.Error()
+	var pe *phone.Error
+	var ae *adb.Error
+	switch {
+	case errors.As(err, &pe) && pe.Hint != "":
+		text += "\nFix: " + pe.Hint
+	case errors.As(err, &ae) && ae.Hint != "":
+		text += "\nFix: " + ae.Hint
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: true}
+}
+
+// ------------------------------------------------------------------ tool definitions
+
+// The input schemas are written by hand, so the definitions every model call carries stay small and exact.
+const (
+	displayProp = `"display":{"type":"string","enum":["agent","main"],"description":"\"agent\" (default) or \"main\" (the owner's screen)"}`
+	intProp     = `{"type":"integer"}`
+	xyProps     = `"x":` + intProp + `,"y":` + intProp + `,"x2":` + intProp + `,"y2":` + intProp +
+		`,"direction":{"type":"string","enum":["up","down"]}`
+)
+
+var (
+	actions      = []string{"tap", "long_press", "type", "set_text", "scroll_down", "scroll_up"}
+	gestureKinds = []string{"tap", "long_press", "double_tap", "swipe", "scroll", "pinch_open", "pinch_close"}
+	stepKinds    = []string{"tap", "long_press", "type", "set_text", "scroll_down", "scroll_up", "press", "open", "wait",
+		"tap_xy", "double_tap_xy", "pinch_open", "pinch_close", "swipe", "scroll"}
+	// stepKeys are the step fields passed on to the phone. Anything else an agent adds is dropped.
+	stepKeys = []string{"do", "ref", "label", "text", "app", "key", "x", "y", "x2", "y2", "direction", "gone", "timeoutMs"}
+)
+
+func enumSchema(values []string) string {
+	b, _ := json.Marshal(values)
+	return `{"type":"string","enum":` + string(b) + `}`
+}
+
+func objectSchema(properties string, required ...string) json.RawMessage {
+	s := `{"type":"object","properties":{` + properties + `}`
+	if len(required) > 0 {
+		b, _ := json.Marshal(required)
+		s += `,"required":` + string(b)
+	}
+	return json.RawMessage(s + `}`)
+}
+
+type tool struct {
+	name        string
+	description string
+	schema      json.RawMessage
+	call        func(h *handler, args json.RawMessage) *mcp.CallToolResult
+}
+
+func tools() []tool {
+	return []tool{
+		{
+			name:        "observe",
+			description: "Read a screen as elements with refs like @e12. Set screenshot for an image too (for maps, games, images).",
+			schema:      objectSchema(displayProp + `,"screenshot":{"type":"boolean"}`),
+			call:        callObserve,
+		},
+		{
+			name: "open",
+			description: "Start an app by name or package, open a URL, or open a settings page directly: settings:display, wifi, " +
+				"bluetooth, sound, notifications, battery, apps, location, date, language, accessibility, security, storage. " +
+				"Returns the new screen.",
+			schema: objectSchema(`"app":{"type":"string","description":"App name, package, URL or settings:PAGE"},`+displayProp, "app"),
+			call:   callOpen,
+		},
+		{
+			name:        "act",
+			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it. Returns what changed.",
+			schema: objectSchema(`"ref":{"type":"string","description":"Element ref, like @e12"},`+
+				`"label":{"type":"string","description":"Visible text of the element, if you have no ref"},`+
+				`"action":`+enumSchema(actions)+`,`+
+				`"text":{"type":"string","description":"For type and set_text"},`+displayProp, "action"),
+			call: callAct,
+		},
+		{
+			name: "batch",
+			description: "Run up to 30 steps in order in one call, then return what changed. Use it when you know the next steps, " +
+				"e.g. fill fields then tap Save. A step can name an element by label even if it only appears after an earlier step. " +
+				"Stops at the first failing step.",
+			schema: objectSchema(`"steps":{"type":"array","minItems":1,"maxItems":30,"items":{"type":"object","properties":{`+
+				`"do":`+enumSchema(stepKinds)+`,`+
+				`"ref":{"type":"string"},"label":{"type":"string"},`+
+				`"text":{"type":"string","description":"For type, set_text and wait"},`+
+				`"app":{"type":"string","description":"For open"},`+
+				`"key":{"type":"string","description":"For press"},`+
+				xyProps+`,"gone":{"type":"boolean"},"timeoutMs":`+intProp+
+				`},"required":["do"]}},`+displayProp, "steps"),
+			call: callBatch,
+		},
+		{
+			name:        "press",
+			description: "Press a key: back, enter, delete, tab, search, escape, dpad_up/down/left/right. home and recents work on the main screen only.",
+			schema:      objectSchema(`"key":{"type":"string"},`+displayProp, "key"),
+			call:        callPress,
+		},
+		{
+			name: "gesture",
+			description: "Coordinate fallback: tap, long_press or double_tap at x,y; pinch_open (zoom in) or pinch_close (zoom out) around x,y; " +
+				"swipe from x,y to x2,y2; or scroll the screen up or down. Screen pixels, or the last screenshot's pixels with fromScreenshot.",
+			schema: objectSchema(`"type":`+enumSchema(gestureKinds)+`,"fromScreenshot":{"type":"boolean"},`+xyProps+`,`+displayProp, "type"),
+			call:   callGesture,
+		},
+		{
+			name:        "wait",
+			description: "Wait until text appears on screen, or disappears with gone. Default timeout 10000 ms.",
+			schema:      objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":`+intProp+`,`+displayProp, "text"),
+			call:        callWait,
+		},
+		{
+			name:        "apps",
+			description: "List installed apps that open with open.",
+			schema:      objectSchema(""),
+			call:        func(h *handler, _ json.RawMessage) *mcp.CallToolResult { return h.run(phoneSession.Apps) },
+		},
+	}
+}
+
+func newServer(h *handler) *mcp.Server {
+	server := mcp.NewServer(
+		&mcp.Implementation{Name: "pua-android", Version: phone.ServerVersion},
+		&mcp.ServerOptions{Instructions: instructions},
+	)
+	for _, t := range tools() {
+		call := t.call
+		server.AddTool(
+			&mcp.Tool{Name: t.name, Description: t.description, InputSchema: t.schema},
+			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return call(h, req.Params.Arguments), nil
+			},
+		)
+	}
+	return server
+}
+
+// ------------------------------------------------------------------ arguments
+
+// integer accepts any JSON number and rounds it, since models sometimes send coordinates like 540.0.
+type integer int
+
+func (i *integer) UnmarshalJSON(b []byte) error {
+	var f float64
+	if err := json.Unmarshal(b, &f); err != nil {
+		return errors.New("must be a number")
+	}
+	*i = integer(math.Round(f))
+	return nil
+}
+
+func intPtr(i *integer) *int {
+	if i == nil {
+		return nil
+	}
+	v := int(*i)
+	return &v
+}
+
+// decode reads the arguments of a tool call. Missing arguments are the same as an empty object.
+func decode(args json.RawMessage, out any) error {
+	if len(strings.TrimSpace(string(args))) == 0 || string(args) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(args, out); err != nil {
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field != "" {
+			return fmt.Errorf("invalid arguments: %s has the wrong type", te.Field)
+		}
+		return fmt.Errorf("invalid arguments: %v", err)
+	}
+	return nil
+}
+
+func oneOf(name, value string, allowed []string) error {
+	for _, a := range allowed {
+		if value == a {
+			return nil
+		}
+	}
+	if value == "" {
+		return fmt.Errorf("%s is required: one of %s", name, strings.Join(allowed, ", "))
+	}
+	return fmt.Errorf("%s must be one of %s, not %q", name, strings.Join(allowed, ", "), value)
+}
+
+// display checks the display argument and fills in the default.
+func display(d string) (string, error) {
+	switch d {
+	case "", "agent":
+		return "agent", nil
+	case "main":
+		return "main", nil
+	}
+	return "", fmt.Errorf(`display must be "agent" or "main", not %q`, d)
+}
+
+func invalid(err error) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}, IsError: true}
+}
+
+func callObserve(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Display    string `json:"display"`
+		Screenshot bool   `json:"screenshot"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Observe(d, a.Screenshot) })
+}
+
+func callOpen(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		App     string `json:"app"`
+		Display string `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if a.App == "" {
+		return invalid(errors.New("app is required: an app name, package, URL or settings:PAGE"))
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Open(a.App, d) })
+}
+
+func callAct(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Ref     string `json:"ref"`
+		Label   string `json:"label"`
+		Action  string `json:"action"`
+		Text    string `json:"text"`
+		Display string `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if err := oneOf("action", a.Action, actions); err != nil {
+		return invalid(err)
+	}
+	return h.run(func(s phoneSession) (session.Result, error) {
+		return s.Act(session.Target{Ref: a.Ref, Label: a.Label}, a.Action, a.Text, d)
+	})
+}
+
+func callBatch(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Steps   []map[string]any `json:"steps"`
+		Display string           `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if len(a.Steps) == 0 {
+		return invalid(errors.New("steps is required: a list of 1 to 30 steps"))
+	}
+	if len(a.Steps) > 30 {
+		return invalid(fmt.Errorf("at most 30 steps per batch, got %d", len(a.Steps)))
+	}
+	steps := make([]map[string]any, len(a.Steps))
+	for i, step := range a.Steps {
+		kind, _ := step["do"].(string)
+		if err := oneOf(fmt.Sprintf("step %d: do", i+1), kind, stepKinds); err != nil {
+			return invalid(err)
+		}
+		clean := make(map[string]any, len(step))
+		for _, k := range stepKeys {
+			if v, ok := step[k]; ok && v != nil {
+				clean[k] = v
+			}
+		}
+		steps[i] = clean
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Batch(steps, d) })
+}
+
+func callPress(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Key     string `json:"key"`
+		Display string `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if a.Key == "" {
+		return invalid(errors.New("key is required, for example back or enter"))
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Key(a.Key, d) })
+}
+
+func callGesture(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Type           string   `json:"type"`
+		FromScreenshot bool     `json:"fromScreenshot"`
+		X              *integer `json:"x"`
+		Y              *integer `json:"y"`
+		X2             *integer `json:"x2"`
+		Y2             *integer `json:"y2"`
+		Direction      string   `json:"direction"`
+		Display        string   `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if err := oneOf("type", a.Type, gestureKinds); err != nil {
+		return invalid(err)
+	}
+	if a.Direction != "" {
+		if err := oneOf("direction", a.Direction, []string{"up", "down"}); err != nil {
+			return invalid(err)
+		}
+	}
+	g := session.GestureArgs{
+		X: intPtr(a.X), Y: intPtr(a.Y), X2: intPtr(a.X2), Y2: intPtr(a.Y2),
+		Direction: a.Direction, Display: d, FromScreenshot: a.FromScreenshot,
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Gesture(a.Type, g) })
+}
+
+func callWait(h *handler, args json.RawMessage) *mcp.CallToolResult {
+	var a struct {
+		Text      string   `json:"text"`
+		Gone      bool     `json:"gone"`
+		TimeoutMs *integer `json:"timeoutMs"`
+		Display   string   `json:"display"`
+	}
+	if err := decode(args, &a); err != nil {
+		return invalid(err)
+	}
+	d, err := display(a.Display)
+	if err != nil {
+		return invalid(err)
+	}
+	if a.Text == "" {
+		return invalid(errors.New("text is required: the text to wait for"))
+	}
+	timeout := 0
+	if a.TimeoutMs != nil {
+		timeout = int(*a.TimeoutMs)
+	}
+	return h.run(func(s phoneSession) (session.Result, error) { return s.Wait(a.Text, a.Gone, timeout, d) })
+}

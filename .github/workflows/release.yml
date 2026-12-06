@@ -1,0 +1,44 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds the six binaries and publishes them as a GitHub release.
+# The phone-side server jar is committed at internal/phone/pua-server.jar and embedded, so only Go is needed.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go test
+        run: |
+          go vet ./...
+          go test ./...
+      - name: build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -eu
+          mkdir -p dist
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            out="dist/pua-android-$os-$arch"
+            if [ "$os" = windows ]; then out="$out.exe"; fi
+            GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" \
+              -o "$out" ./cmd/pua-android
+          done
+          (cd dist && sha256sum pua-android-* > checksums.txt)
+          cat dist/checksums.txt
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

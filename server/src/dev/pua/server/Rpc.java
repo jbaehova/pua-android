@@ -1,0 +1,493 @@
+package dev.pua.server;
+
+import android.os.Build;
+import android.util.Base64;
+import android.view.KeyEvent;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The methods the host can call. Every method that changes the screen waits for the UI to settle and returns the
+ * new screen of the display it acted on, so the agent does not need a separate read.
+ */
+final class Rpc {
+
+    // Settle thresholds. The config method changes them for experiments.
+    private long QUIET_MS = 150;
+    private long TRANSITION_QUIET_MS = 300;
+    private long FIRST_EVENT_MS = 300;
+    private long STEP_QUIET_MS = 150;
+    private long STEP_FIRST_EVENT_MS = 250;
+    private static final long LABEL_TIMEOUT_MS = 3000;
+    private static final int MAX_STEPS = 30;
+    private static final long SETTLE_TIMEOUT_MS = 3000;
+    private static final long OPEN_TIMEOUT_MS = 6000;
+
+    private static final Map<String, Integer> KEYS = new HashMap<>();
+
+    static {
+        KEYS.put("back", KeyEvent.KEYCODE_BACK);
+        KEYS.put("home", KeyEvent.KEYCODE_HOME);
+        KEYS.put("enter", KeyEvent.KEYCODE_ENTER);
+        KEYS.put("delete", KeyEvent.KEYCODE_DEL);
+        KEYS.put("backspace", KeyEvent.KEYCODE_DEL);
+        KEYS.put("tab", KeyEvent.KEYCODE_TAB);
+        KEYS.put("escape", KeyEvent.KEYCODE_ESCAPE);
+        KEYS.put("search", KeyEvent.KEYCODE_SEARCH);
+        KEYS.put("menu", KeyEvent.KEYCODE_MENU);
+        KEYS.put("recents", KeyEvent.KEYCODE_APP_SWITCH);
+        KEYS.put("volume_up", KeyEvent.KEYCODE_VOLUME_UP);
+        KEYS.put("volume_down", KeyEvent.KEYCODE_VOLUME_DOWN);
+        KEYS.put("dpad_up", KeyEvent.KEYCODE_DPAD_UP);
+        KEYS.put("dpad_down", KeyEvent.KEYCODE_DPAD_DOWN);
+        KEYS.put("dpad_left", KeyEvent.KEYCODE_DPAD_LEFT);
+        KEYS.put("dpad_right", KeyEvent.KEYCODE_DPAD_RIGHT);
+    }
+
+    private final Automation automation;
+    private final Displays displays;
+    private final Server server;
+    private int[] mainSize;
+
+    Rpc(Automation automation, Displays displays, Server server) {
+        this.automation = automation;
+        this.displays = displays;
+        this.server = server;
+    }
+
+    /** What an action did: the display it acted on, when it started, and details for the agent. */
+    private static final class Done {
+        final int display;
+        final long since;
+        final JSONObject info = new JSONObject();
+        long timeoutMs = SETTLE_TIMEOUT_MS;
+
+        Done(int display, long since) {
+            this.display = display;
+            this.since = since;
+        }
+    }
+
+    Object call(String method, JSONObject p) throws Exception {
+        switch (method) {
+            case "hello":
+                return hello();
+            case "observe":
+                return automation.observe(display(p, false));
+            case "act":
+            case "tap":
+            case "double_tap":
+            case "pinch":
+            case "swipe":
+            case "scroll":
+            case "key":
+            case "open":
+            case "wait":
+                return finish(perform(method, p));
+            case "batch":
+                return batch(p);
+            case "apps":
+                return new JSONObject().put("apps", displays.apps());
+            case "screenshot": {
+                int d = display(p, true);
+                int maxWidth = p.optInt("maxWidth", 720);
+                byte[] jpeg = displays.screenshot(d, maxWidth, p.optInt("quality", 70));
+                int[] size = mainSize();
+                int shotWidth = Math.min(maxWidth, size[0]);
+                return new JSONObject().put("display", d).put("jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                        .put("screenWidth", size[0]).put("screenHeight", size[1])
+                        .put("width", shotWidth).put("height", Math.round(size[1] * (shotWidth / (float) size[0])));
+            }
+            case "clipboard_probe": {
+                String problem = Clipboards.probe();
+                return new JSONObject().put("readable", problem == null).put("problem", problem == null ? JSONObject.NULL : problem);
+            }
+            case "display":
+                return displayInfo(p);
+            case "debug_borrow":
+                displays.markBorrowed(p.getInt("task"));
+                return new JSONObject().put("ok", true);
+            case "hit":
+                return automation.hitInfo(display(p, true), p.getInt("x"), p.getInt("y"));
+            case "policy":
+                Policy.set(p);
+                return new JSONObject().put("ok", true);
+            case "config": {
+                QUIET_MS = p.optLong("quietMs", QUIET_MS);
+                TRANSITION_QUIET_MS = p.optLong("transitionQuietMs", TRANSITION_QUIET_MS);
+                FIRST_EVENT_MS = p.optLong("firstEventMs", FIRST_EVENT_MS);
+                STEP_QUIET_MS = p.optLong("stepQuietMs", STEP_QUIET_MS);
+                STEP_FIRST_EVENT_MS = p.optLong("stepFirstEventMs", STEP_FIRST_EVENT_MS);
+                return new JSONObject().put("quietMs", QUIET_MS).put("transitionQuietMs", TRANSITION_QUIET_MS).put("firstEventMs", FIRST_EVENT_MS)
+                        .put("stepQuietMs", STEP_QUIET_MS).put("stepFirstEventMs", STEP_FIRST_EVENT_MS);
+            }
+            case "shutdown": {
+                Thread t = new Thread(() -> {
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException ignored) {
+                    }
+                    server.exit("shutdown requested");
+                });
+                t.start();
+                return new JSONObject().put("ok", true);
+            }
+            default:
+                throw new RpcError("unknown_method", "unknown method " + method);
+        }
+    }
+
+    private JSONObject hello() throws Exception {
+        int[] size = mainSize();
+        return new JSONObject()
+                .put("version", Main.VERSION)
+                .put("sdk", Build.VERSION.SDK_INT)
+                .put("release", Build.VERSION.RELEASE)
+                .put("model", Build.MODEL)
+                .put("manufacturer", Build.MANUFACTURER)
+                .put("width", size[0]).put("height", size[1]).put("dpi", size[2])
+                .put("agentDisplay", displays.agentId())
+                .put("startedAt", Main.STARTED_AT)
+                .put("build", Main.build);
+    }
+
+    /** Settles after an action and returns the new screen with the action's details. */
+    private JSONObject finish(Done d) throws Exception {
+        JSONObject s = settled(d.display, d.since, d.timeoutMs);
+        for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
+            String k = it.next();
+            s.put(k, d.info.get(k));
+        }
+        return s;
+    }
+
+    /** Performs one action without reading the screen afterwards. */
+    private Done perform(String method, JSONObject p) throws Exception {
+        switch (method) {
+            case "act":
+                return act(p);
+            case "tap": {
+                int d = display(p, true);
+                automation.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                Done done = new Done(d, automation.now());
+                long hold = p.optLong("holdMs", 40);
+                if (hold > 40) automation.press(p.getInt("x"), p.getInt("y"), d, hold);
+                else automation.tap(p.getInt("x"), p.getInt("y"), d);
+                return done;
+            }
+            case "double_tap": {
+                int d = display(p, true);
+                automation.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                Done done = new Done(d, automation.now());
+                automation.doubleTap(p.getInt("x"), p.getInt("y"), d);
+                return done;
+            }
+            case "pinch": {
+                int d = display(p, true);
+                Done done = new Done(d, automation.now());
+                boolean in = !"out".equals(p.optString("direction", "in"));
+                int small = 150;
+                int large = 700;
+                automation.pinch(p.getInt("x"), p.getInt("y"), in ? small : large, in ? large : small, p.optLong("durationMs", 400), d);
+                return done;
+            }
+            case "swipe": {
+                int d = display(p, true);
+                Done done = new Done(d, automation.now());
+                automation.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                return done;
+            }
+            case "scroll": {
+                int d = display(p, true);
+                Done done = new Done(d, automation.now());
+                done.info.put("moved", automation.scrollScreen(d, !"up".equals(p.optString("direction", "down"))));
+                return done;
+            }
+            case "key":
+                return key(p);
+            case "open": {
+                int d = display(p, true);
+                Done done = new Done(d, automation.now());
+                done.timeoutMs = OPEN_TIMEOUT_MS;
+                JSONObject r = displays.open(p.getString("target"), d);
+                String pkg = r.optString("package", "");
+                if (!pkg.isEmpty() && !automation.waitForWindow(pkg, d, OPEN_TIMEOUT_MS)) r.put("windowTimedOut", true);
+                for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    done.info.put(k, r.get(k));
+                }
+                return done;
+            }
+            case "wait":
+                return waitFor(p);
+            default:
+                throw new RpcError("unknown_method", "unknown method " + method);
+        }
+    }
+
+    private Done act(JSONObject p) throws Exception {
+        int ref;
+        if (p.has("label") && !p.has("ref")) {
+            ref = automation.findByLabel(display(p, true), p.getString("label"), p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
+        } else {
+            ref = p.getInt("ref");
+        }
+        Done done = new Done(automation.displayOf(ref), automation.now());
+        String action = p.optString("action", "click");
+        String via = "accessibility";
+        switch (action) {
+            case "click":
+            case "tap":
+                via = automation.click(ref, false);
+                break;
+            case "long_click":
+            case "long_press":
+                via = automation.click(ref, true);
+                break;
+            case "set_text":
+                done.info.put("textVia", automation.setText(ref, p.getString("text"), p.optString("method", "auto")));
+                break;
+            case "type":
+                done.info.put("textVia", automation.type(ref, p.getString("text"), p.optString("method", "auto")));
+                break;
+            case "scroll_down":
+                automation.scroll(ref, true);
+                break;
+            case "scroll_up":
+                automation.scroll(ref, false);
+                break;
+            default:
+                throw new RpcError("bad_action", "unknown action " + action);
+        }
+        done.info.put("via", via).put("ref", ref);
+        return done;
+    }
+
+    private Done key(JSONObject p) throws Exception {
+        int d = display(p, true);
+        String name = p.getString("key").toLowerCase(Locale.ROOT);
+        Integer code = KEYS.get(name);
+        if (code == null) {
+            try {
+                code = Integer.parseInt(name);
+            } catch (NumberFormatException e) {
+                throw new RpcError("bad_key", "unknown key " + name + ". Known keys: " + KEYS.keySet());
+            }
+        }
+        if (code == KeyEvent.KEYCODE_HOME && d != 0) {
+            throw new RpcError("no_home", "the agent display has no home screen. Use open to start an app");
+        }
+        if (code == KeyEvent.KEYCODE_APP_SWITCH && d != 0) {
+            throw new RpcError("no_recents", "recent apps are only on the main screen");
+        }
+        if (code == KeyEvent.KEYCODE_ENTER) automation.checkEnter(d);
+        Done done = new Done(d, automation.now());
+        automation.key(code, d);
+        return done;
+    }
+
+    private Done waitFor(JSONObject p) throws Exception {
+        int d = display(p, true);
+        String text = p.getString("text");
+        boolean gone = p.optBoolean("gone", false);
+        long timeout = p.optLong("timeoutMs", 10_000);
+        long start = Displays.now();
+        Done done = new Done(d, start);
+        done.timeoutMs = 0;
+        while (true) {
+            boolean present = contains(automation.observe(d), text);
+            if (present != gone) {
+                done.info.put("found", true).put("waitedMs", Displays.now() - start);
+                return done;
+            }
+            if (Displays.now() - start > timeout) {
+                done.info.put("found", false).put("timedOut", true).put("waitedMs", Displays.now() - start);
+                return done;
+            }
+            automation.settle(d, automation.now(), QUIET_MS, 1000, 1000);
+        }
+    }
+
+    /**
+     * Runs steps in order. Between steps it waits only briefly for the UI; at the end it settles fully and returns
+     * the screen once. Stops at the first step that fails, and returns the screen as it is then.
+     */
+    private JSONObject batch(JSONObject p) throws Exception {
+        JSONArray steps = p.getJSONArray("steps");
+        if (steps.length() == 0) throw new RpcError("bad_batch", "steps is empty");
+        if (steps.length() > MAX_STEPS) throw new RpcError("bad_batch", "at most " + MAX_STEPS + " steps per batch");
+        JSONArray results = new JSONArray();
+        Done last = null;
+        for (int i = 0; i < steps.length(); i++) {
+            JSONObject step = steps.getJSONObject(i);
+            if (!step.has("display") && p.has("display")) step.put("display", p.get("display"));
+            JSONObject result = new JSONObject().put("step", i + 1).put("do", step.optString("do"));
+            try {
+                String method = toMethod(step);
+                Done done = perform(method, step);
+                last = done;
+                result.put("ok", true);
+                for (java.util.Iterator<String> it = done.info.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    result.put(k, done.info.get(k));
+                }
+                results.put(result);
+                if ("wait".equals(method) && !done.info.optBoolean("found")) {
+                    throw new RpcError("wait_timed_out", "\"" + step.optString("text") + "\" did not " + (step.optBoolean("gone") ? "disappear" : "appear"));
+                }
+                if (i < steps.length() - 1) {
+                    automation.settle(done.display, done.since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, done.timeoutMs == 0 ? 0 : SETTLE_TIMEOUT_MS);
+                }
+            } catch (RpcError e) {
+                if (!result.has("ok")) results.put(result.put("ok", false));
+                result.put("ok", false).put("code", e.code).put("error", e.getMessage());
+                int d = last != null ? last.display : display(step, true);
+                JSONObject s = settled(d, last != null ? last.since : automation.now(), SETTLE_TIMEOUT_MS);
+                return s.put("steps", results).put("stoppedAt", i + 1);
+            }
+        }
+        JSONObject s = finish(last);
+        return s.put("steps", results);
+    }
+
+    /** Maps a batch step's "do" to a method, filling in that method's parameter names. */
+    private static String toMethod(JSONObject step) throws Exception {
+        String what = step.optString("do", "");
+        switch (what) {
+            case "tap":
+            case "long_press":
+            case "type":
+            case "set_text":
+            case "scroll_down":
+            case "scroll_up":
+                step.put("action", what);
+                if (!step.has("ref") && !step.has("label")) throw new RpcError("bad_step", what + " needs ref or label");
+                if (step.has("ref")) step.put("ref", parseRef(step.get("ref")));
+                return "act";
+            case "press":
+                return "key";
+            case "open":
+                step.put("target", step.optString("app", step.optString("target")));
+                return "open";
+            case "wait":
+                return "wait";
+            case "tap_xy":
+                return "tap";
+            case "double_tap_xy":
+                return "double_tap";
+            case "pinch_open":
+                step.put("direction", "in");
+                return "pinch";
+            case "pinch_close":
+                step.put("direction", "out");
+                return "pinch";
+            case "long_press_xy":
+                step.put("holdMs", 700);
+                return "tap";
+            case "swipe":
+                step.put("x1", step.getInt("x")).put("y1", step.getInt("y"));
+                return "swipe";
+            case "scroll":
+                return "scroll";
+            default:
+                throw new RpcError("bad_step", "unknown step \"" + what + "\"");
+        }
+    }
+
+    private static int parseRef(Object v) throws RpcError {
+        if (v instanceof Number) return ((Number) v).intValue();
+        String s = v.toString().trim().replaceFirst("^@?e?", "");
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            throw new RpcError("bad_ref", "\"" + v + "\" is not a ref. Refs look like @e12");
+        }
+    }
+
+    private JSONObject displayInfo(JSONObject p) throws Exception {
+        String action = p.optString("action", "info");
+        if ("release".equals(action)) {
+            displays.releaseAll();
+        } else if ("create".equals(action)) {
+            display(new JSONObject().put("display", "agent"), true);
+        }
+        int[] size = mainSize();
+        return new JSONObject().put("agentDisplay", displays.agentId())
+                .put("width", size[0]).put("height", size[1]).put("dpi", size[2]);
+    }
+
+    /** Settles after an action that started at since, then returns the screen of the display it acted on. */
+    private JSONObject settled(int display, long since, long timeoutMs) throws Exception {
+        long waited = automation.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
+        return automation.observe(display).put("settledMs", waited).put("display", display);
+    }
+
+    /**
+     * Reads the display parameter: "agent" (created on first use), "main" or a display id. When required is
+     * false, a missing parameter means every display.
+     */
+    private int display(JSONObject p, boolean required) throws Exception {
+        Object v = p.opt("display");
+        if (v == null || JSONObject.NULL.equals(v) || "all".equals(v)) {
+            if (!required) return -1;
+            v = "agent";
+        }
+        if (v instanceof Number) return ((Number) v).intValue();
+        String s = v.toString();
+        if ("main".equals(s)) return 0;
+        if ("agent".equals(s)) {
+            int[] size = mainSize();
+            return displays.ensureAgent(size[0], size[1], size[2]);
+        }
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            throw new RpcError("bad_display", "display must be \"agent\", \"main\" or a number");
+        }
+    }
+
+    private int[] mainSize() {
+        if (mainSize != null) return mainSize;
+        int w = 1080;
+        int h = 2340;
+        int dpi = 480;
+        Matcher m = Pattern.compile("(\\d+)x(\\d+)").matcher(lastLine(Displays.exec("wm", "size")));
+        if (m.find()) {
+            w = Integer.parseInt(m.group(1));
+            h = Integer.parseInt(m.group(2));
+        }
+        Matcher d = Pattern.compile("(\\d+)").matcher(lastLine(Displays.exec("wm", "density")));
+        if (d.find()) dpi = Integer.parseInt(d.group(1));
+        mainSize = new int[] {w, h, dpi};
+        return mainSize;
+    }
+
+    private static String lastLine(String s) {
+        String[] lines = s.trim().split("\n");
+        return lines[lines.length - 1];
+    }
+
+    /** True when any node's text, description or hint contains the given text. */
+    private static boolean contains(JSONObject screen, String text) {
+        JSONArray windows = screen.optJSONArray("windows");
+        if (windows == null) return false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.optJSONObject(j);
+                if (n.optString("text").contains(text) || n.optString("desc").contains(text) || n.optString("hint").contains(text)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

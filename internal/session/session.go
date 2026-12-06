@@ -1,0 +1,433 @@
+// Package session is one agent session on one phone: the operations behind both the CLI and the MCP server.
+// A display argument is "agent" (the default when empty) or "main".
+package session
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jbaehova/pua-android/internal/phone"
+	"github.com/jbaehova/pua-android/internal/screen"
+)
+
+// Result is what an operation tells the agent: text, and a JPEG when a screenshot was asked for.
+type Result struct {
+	Text  string
+	Image []byte
+}
+
+// Target names an element by ref ("@e12") or by its visible text.
+type Target struct {
+	Ref   string
+	Label string
+}
+
+// GestureArgs are the coordinates of a gesture. Nil means not given.
+type GestureArgs struct {
+	X, Y, X2, Y2 *int
+	// Direction is "up" or "down", for scroll.
+	Direction string
+	Display   string
+	// FromScreenshot says the coordinates are pixels of the last screenshot, not of the screen.
+	FromScreenshot bool
+}
+
+// Session keeps the last screen the agent saw per display, so actions can answer with only what changed.
+type Session struct {
+	Phone  *phone.Phone
+	Coords bool
+	Last   map[int]*screen.Snapshot
+
+	// shotScale is the scale from the last screenshot's pixels to screen pixels, per display argument.
+	shotScale map[string]float64
+}
+
+// settled is what the server returns after an action: the new screen and details about the action.
+type settled struct {
+	screen.Snapshot
+	Display             int          `json:"display"`
+	SettledMs           *int         `json:"settledMs"`
+	Via                 string       `json:"via"`
+	TextVia             string       `json:"textVia"`
+	Ref                 int          `json:"ref"`
+	Moved               *bool        `json:"moved"`
+	MovedFromMainScreen bool         `json:"movedFromMainScreen"`
+	AudioNote           string       `json:"audioNote"`
+	TimedOut            bool         `json:"timedOut"`
+	WaitedMs            int          `json:"waitedMs"`
+	Steps               []stepResult `json:"steps"`
+	StoppedAt           int          `json:"stoppedAt"`
+}
+
+type stepResult struct {
+	Step    int    `json:"step"`
+	Do      string `json:"do"`
+	OK      bool   `json:"ok"`
+	Via     string `json:"via"`
+	TextVia string `json:"textVia"`
+	Error   string `json:"error"`
+}
+
+func New(p *phone.Phone, coords bool) *Session {
+	return &Session{Phone: p, Coords: coords, Last: map[int]*screen.Snapshot{}, shotScale: map[string]float64{}}
+}
+
+func disp(display string) string {
+	if display == "" {
+		return "agent"
+	}
+	return display
+}
+
+func (s *Session) options() screen.Options {
+	return screen.Options{AgentDisplay: s.Phone.Hello.AgentDisplay, Coords: s.Coords}
+}
+
+func (s *Session) note(display int) {
+	if display > 0 && s.Phone.Hello.AgentDisplay != display {
+		s.Phone.Hello.AgentDisplay = display
+	}
+}
+
+// changed records the new screen and renders it as a diff against the previous one.
+func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
+	s.note(r.Display)
+	prev := s.Last[r.Display]
+	snap := r.Snapshot
+	s.Last[r.Display] = &snap
+	var body string
+	if forceFull {
+		body = screen.Format(&snap, s.options())
+	} else {
+		body, _ = screen.Diff(prev, &snap, s.options())
+	}
+	timing := ""
+	if r.SettledMs != nil {
+		timing = fmt.Sprintf(" (settled in %d ms)", *r.SettledMs)
+	}
+	return Result{Text: preface + timing + "\n" + body}
+}
+
+func (s *Session) Observe(display string, screenshot bool) (Result, error) {
+	display = disp(display)
+	var snap screen.Snapshot
+	if err := s.Phone.CallInto("observe", map[string]any{"display": display}, 0, &snap); err != nil {
+		return Result{}, err
+	}
+	id := s.Phone.Hello.AgentDisplay
+	if display == "main" {
+		id = 0
+	} else if len(snap.Windows) > 0 {
+		id = snap.Windows[0].Display
+	}
+	s.note(id)
+	s.Last[id] = &snap
+	text := screen.Format(&snap, s.options())
+	if display == "agent" && len(snap.Windows) == 0 {
+		text = "The agent screen is empty. Use open to start an app on it."
+	}
+	result := Result{Text: text}
+	if screenshot {
+		shot, err := s.shot(display)
+		if err != nil {
+			return Result{}, err
+		}
+		result.Image = shot.jpeg
+		result.Text += fmt.Sprintf("\n(Screenshot %dx%d; the screen is %dx%d. To act on something you see only in the screenshot, use gesture with its screenshot coordinates and fromScreenshot: true.)",
+			shot.Width, shot.Height, shot.ScreenWidth, shot.ScreenHeight)
+	}
+	return result, nil
+}
+
+type shot struct {
+	JPEG         string `json:"jpeg"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	ScreenWidth  int    `json:"screenWidth"`
+	ScreenHeight int    `json:"screenHeight"`
+	jpeg         []byte
+}
+
+func (s *Session) shot(display string) (*shot, error) {
+	var r shot
+	err := s.Phone.CallInto("screenshot", map[string]any{"display": display, "maxWidth": 720, "quality": 70}, 0, &r)
+	if err != nil {
+		return nil, err
+	}
+	r.jpeg, err = base64.StdEncoding.DecodeString(r.JPEG)
+	if err != nil {
+		return nil, fmt.Errorf("the phone sent a broken screenshot: %w", err)
+	}
+	if r.Width > 0 {
+		s.shotScale[display] = float64(r.ScreenWidth) / float64(r.Width)
+	}
+	return &r, nil
+}
+
+// Screenshot returns a JPEG of the display.
+func (s *Session) Screenshot(display string) ([]byte, error) {
+	r, err := s.shot(disp(display))
+	if err != nil {
+		return nil, err
+	}
+	return r.jpeg, nil
+}
+
+func (s *Session) Open(app, display string) (Result, error) {
+	display = disp(display)
+	var r settled
+	if err := s.Phone.CallInto("open", map[string]any{"target": app, "display": display}, 30*time.Second, &r); err != nil {
+		return Result{}, err
+	}
+	where := "agent screen"
+	if display == "main" {
+		where = "main screen"
+	}
+	preface := fmt.Sprintf("Opened %s on the %s.", app, where)
+	if r.MovedFromMainScreen {
+		preface += " This app's existing task was moved from the owner's screen. It goes back, out of sight, when the session ends."
+	}
+	if r.AudioNote != "" {
+		preface += " " + r.AudioNote + "."
+	}
+	return s.changed(&r, preface, true), nil
+}
+
+// Act performs tap, long_press, type, set_text, scroll_down or scroll_up on an element.
+func (s *Session) Act(t Target, action, text, display string) (Result, error) {
+	if t.Ref == "" && t.Label == "" {
+		return Result{}, errors.New("act needs a ref or a label")
+	}
+	params := map[string]any{"action": action, "display": disp(display)}
+	if action == "type" || action == "set_text" {
+		params["text"] = text
+	}
+	if t.Ref != "" {
+		ref, err := screen.ParseRef(t.Ref)
+		if err != nil {
+			return Result{}, err
+		}
+		params["ref"] = ref
+	} else {
+		params["label"] = t.Label
+	}
+	var r settled
+	if err := s.Phone.CallInto("act", params, 0, &r); err != nil {
+		return Result{}, err
+	}
+	what := action
+	if action == "type" || action == "set_text" {
+		what = fmt.Sprintf("%s %s into", action, quote(text))
+	}
+	via := ""
+	if r.Via == "tap" {
+		via = " (by tapping its center)"
+	}
+	preface := fmt.Sprintf("Did %s @e%d%s.", what, r.Ref, via)
+	if r.TextVia == "set" {
+		preface += " " + setTextWarning
+	}
+	return s.changed(&r, preface, false), nil
+}
+
+// setTextWarning tells the agent that text went in through the last-resort method. Pasting is the reliable way,
+// and Android blocks the clipboard while the phone is locked.
+const setTextWarning = "Warning: the text was set directly, because pasting and key events did not work (pasting is blocked while the phone is locked). Some apps show such text without saving it, so check that it was kept. If it was not, tell the owner that this step needs the phone unlocked."
+
+// Batch runs steps in order on the phone in one round trip. Steps are passed to the server as they are.
+func (s *Session) Batch(steps []map[string]any, display string) (Result, error) {
+	var r settled
+	err := s.Phone.CallInto("batch", map[string]any{"steps": steps, "display": disp(display)}, 180*time.Second, &r)
+	if err != nil {
+		return Result{}, err
+	}
+	var preface string
+	if r.StoppedAt > 0 {
+		var failed stepResult
+		for _, st := range r.Steps {
+			if !st.OK {
+				failed = st
+				break
+			}
+		}
+		preface = fmt.Sprintf("Stopped at step %d of %d (%s): %s. Steps before it ran.", r.StoppedAt, len(steps), failed.Do, failed.Error)
+	} else {
+		preface = fmt.Sprintf("Ran %d steps.", len(steps))
+	}
+	var notes []string
+	for _, st := range r.Steps {
+		if st.OK && st.Via == "tap" {
+			notes = append(notes, fmt.Sprintf("step %d tapped the element's center", st.Step))
+		}
+	}
+	if len(notes) > 0 {
+		preface += " (" + strings.Join(notes, "; ") + ")"
+	}
+	for _, st := range r.Steps {
+		if st.OK && st.TextVia == "set" {
+			preface += fmt.Sprintf(" Step %d: %s", st.Step, setTextWarning)
+			break
+		}
+	}
+	return s.changed(&r, preface, false), nil
+}
+
+func (s *Session) Key(key, display string) (Result, error) {
+	var r settled
+	if err := s.Phone.CallInto("key", map[string]any{"key": key, "display": disp(display)}, 0, &r); err != nil {
+		return Result{}, err
+	}
+	return s.changed(&r, fmt.Sprintf("Pressed %s.", key), false), nil
+}
+
+// Gesture performs tap, long_press, double_tap, swipe, scroll, pinch_open or pinch_close.
+func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
+	display := disp(a.Display)
+	if a.FromScreenshot {
+		k, ok := s.shotScale[display]
+		if !ok {
+			return Result{}, errors.New("fromScreenshot needs a screenshot first: call observe with screenshot: true")
+		}
+		scale := func(v *int) *int {
+			if v == nil {
+				return nil
+			}
+			n := int(math.Round(float64(*v) * k))
+			return &n
+		}
+		a.X, a.Y, a.X2, a.Y2 = scale(a.X), scale(a.Y), scale(a.X2), scale(a.Y2)
+	}
+	var missing string
+	need := func(v *int, name string) int {
+		if v == nil {
+			if missing == "" {
+				missing = name
+			}
+			return 0
+		}
+		return *v
+	}
+	var method string
+	params := map[string]any{"display": display}
+	switch kind {
+	case "tap", "long_press":
+		method = "tap"
+		params["x"], params["y"] = need(a.X, "x"), need(a.Y, "y")
+		params["holdMs"] = 40
+		if kind == "long_press" {
+			params["holdMs"] = 700
+		}
+	case "double_tap":
+		method = "double_tap"
+		params["x"], params["y"] = need(a.X, "x"), need(a.Y, "y")
+	case "pinch_open", "pinch_close":
+		method = "pinch"
+		params["x"], params["y"] = need(a.X, "x"), need(a.Y, "y")
+		params["direction"] = "in"
+		if kind == "pinch_close" {
+			params["direction"] = "out"
+		}
+	case "swipe":
+		method = "swipe"
+		params["x1"], params["y1"] = need(a.X, "x"), need(a.Y, "y")
+		params["x2"], params["y2"] = need(a.X2, "x2"), need(a.Y2, "y2")
+	case "scroll":
+		method = "scroll"
+		params["direction"] = "down"
+		if a.Direction == "up" {
+			params["direction"] = "up"
+		}
+	default:
+		return Result{}, fmt.Errorf("unknown gesture %q", kind)
+	}
+	if missing != "" {
+		return Result{}, fmt.Errorf("%s needs %s", kind, missing)
+	}
+	var r settled
+	if err := s.Phone.CallInto(method, params, 0, &r); err != nil {
+		return Result{}, err
+	}
+	if kind == "scroll" && r.Moved != nil && !*r.Moved {
+		return s.changed(&r, fmt.Sprintf("Scrolled %s, but nothing moved (end of the list).", params["direction"]), false), nil
+	}
+	at := ""
+	if a.X != nil && a.Y != nil {
+		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
+	}
+	return s.changed(&r, fmt.Sprintf("Did %s%s.", kind, at), false), nil
+}
+
+// Wait waits until text appears, or disappears with gone. A timeoutMs of 0 means 10000.
+func (s *Session) Wait(text string, gone bool, timeoutMs int, display string) (Result, error) {
+	display = disp(display)
+	if timeoutMs <= 0 {
+		timeoutMs = 10_000
+	}
+	var r settled
+	r.Display = -1
+	params := map[string]any{"text": text, "gone": gone, "timeoutMs": timeoutMs, "display": display}
+	if err := s.Phone.CallInto("wait", params, time.Duration(timeoutMs+15_000)*time.Millisecond, &r); err != nil {
+		return Result{}, err
+	}
+	if r.Display < 0 {
+		r.Display = s.Phone.Hello.AgentDisplay
+		if display == "main" {
+			r.Display = 0
+		} else if len(r.Windows) > 0 {
+			r.Display = r.Windows[0].Display
+		}
+	}
+	verb := "appeared"
+	if gone {
+		verb = "disappeared"
+	}
+	preface := fmt.Sprintf("%s %s after %d ms.", quote(text), verb, r.WaitedMs)
+	if r.TimedOut {
+		preface = fmt.Sprintf("%s has not %s after %d ms.", quote(text), verb, r.WaitedMs)
+	}
+	// The wait itself is the settling, so the settle time of 0 is not worth showing.
+	r.SettledMs = nil
+	return s.changed(&r, preface, false), nil
+}
+
+func (s *Session) Apps() (Result, error) {
+	var r struct {
+		Apps []struct {
+			Pkg   string `json:"pkg"`
+			Label string `json:"label"`
+		} `json:"apps"`
+	}
+	if err := s.Phone.CallInto("apps", nil, 0, &r); err != nil {
+		return Result{}, err
+	}
+	sort.Slice(r.Apps, func(i, j int) bool {
+		return strings.ToLower(r.Apps[i].Label) < strings.ToLower(r.Apps[j].Label)
+	})
+	lines := make([]string, len(r.Apps))
+	for i, a := range r.Apps {
+		lines[i] = fmt.Sprintf("%s (%s)", a.Label, a.Pkg)
+	}
+	return Result{Text: strings.Join(lines, "\n")}, nil
+}
+
+// Stop releases the agent screen, stops the phone-side server and reports whether nothing was left behind.
+func (s *Session) Stop() bool {
+	s.Phone.Call("shutdown", nil, 5*time.Second)
+	s.Phone.Close()
+	return s.Phone.WaitForCleanup(5 * time.Second)
+}
+
+// quote renders text the way JSON does, without escaping HTML characters.
+func quote(text string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.Encode(text)
+	return strings.TrimSuffix(b.String(), "\n")
+}

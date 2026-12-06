@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "./node_modules/.bin/mcp-server-mobile", "args": [] } } }

@@ -1,0 +1,14 @@
+# Build outputs
+bin/
+/pua-android
+/pua-android.exe
+server/build/
+node_modules/
+.DS_Store
+
+# Development notes, plans and experiments stay on the developer's machine
+notes/
+*.local.md
+
+# Raw agent transcripts contain text from the owner's real screens
+bench/results/raw/

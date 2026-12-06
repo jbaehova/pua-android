@@ -1,0 +1,136 @@
+package dev.pua.server;
+
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.os.SystemClock;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Accepts clients on an abstract socket and runs their requests one at a time. */
+final class Server {
+
+    private final String socketName;
+    private final long idleMs;
+    private final AtomicInteger clients = new AtomicInteger();
+    private final Object lock = new Object();
+    private volatile long lastActivity = SystemClock.uptimeMillis();
+    private volatile boolean shutDown;
+
+    private Automation automation;
+    private Displays displays;
+    private Rpc rpc;
+
+    Server(String socketName, long idleMs) {
+        this.socketName = socketName;
+        this.idleMs = idleMs;
+    }
+
+    void run() throws Exception {
+        automation = Automation.connect();
+        displays = new Displays();
+        rpc = new Rpc(automation, displays, this);
+        LocalServerSocket serverSocket = new LocalServerSocket(socketName);
+        startWatchdog();
+        // The host waits for this line before it connects.
+        System.out.println("ready " + socketName + " " + Main.VERSION);
+        System.out.flush();
+        while (!shutDown) {
+            LocalSocket socket = serverSocket.accept();
+            // Only adb (the shell user) and root may talk to this server. An app on the phone that finds the
+            // socket gets nothing.
+            int uid = socket.getPeerCredentials().getUid();
+            if (uid != 2000 && uid != 0) {
+                System.out.println("refused a connection from uid " + uid);
+                socket.close();
+                continue;
+            }
+            Thread t = new Thread(() -> serve(socket), "pua-client");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    private void startWatchdog() {
+        Thread t = new Thread(() -> {
+            while (!shutDown) {
+                SystemClock.sleep(1000);
+                if (clients.get() == 0 && SystemClock.uptimeMillis() - lastActivity > idleMs) {
+                    exit("idle for " + idleMs + " ms");
+                }
+            }
+        }, "pua-watchdog");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Releases everything and ends the process. Safe to call from any thread. */
+    void exit(String reason) {
+        synchronized (lock) {
+            System.out.println("exiting: " + reason);
+            shutdown();
+            System.out.flush();
+            System.exit(0);
+        }
+    }
+
+    void shutdown() {
+        if (shutDown) return;
+        shutDown = true;
+        try {
+            if (displays != null) displays.releaseAll();
+        } catch (Throwable t) {
+            System.out.println("release failed: " + t);
+        }
+        if (automation != null) automation.disconnect();
+    }
+
+    private void serve(LocalSocket socket) {
+        clients.incrementAndGet();
+        lastActivity = SystemClock.uptimeMillis();
+        try (LocalSocket s = socket) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+            OutputStream out = s.getOutputStream();
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.trim().isEmpty()) continue;
+                JSONObject response;
+                Object id = null;
+                long t0 = SystemClock.uptimeMillis();
+                try {
+                    JSONObject request = new JSONObject(line);
+                    id = request.opt("id");
+                    String method = request.getString("method");
+                    JSONObject params = request.optJSONObject("params");
+                    if (params == null) params = new JSONObject();
+                    Object result;
+                    synchronized (lock) {
+                        if (shutDown) throw new RpcError("shutting_down", "the server is shutting down");
+                        result = rpc.call(method, params);
+                    }
+                    response = new JSONObject().put("id", id).put("result", result);
+                } catch (RpcError e) {
+                    response = new JSONObject().put("id", id)
+                            .put("error", new JSONObject().put("code", e.code).put("message", e.getMessage()));
+                } catch (Throwable e) {
+                    response = new JSONObject().put("id", id)
+                            .put("error", new JSONObject().put("code", "internal").put("message", String.valueOf(e)));
+                }
+                response.put("ms", SystemClock.uptimeMillis() - t0);
+                out.write((response.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                lastActivity = SystemClock.uptimeMillis();
+            }
+        } catch (Throwable e) {
+            System.out.println("client error: " + e);
+        } finally {
+            clients.decrementAndGet();
+            lastActivity = SystemClock.uptimeMillis();
+        }
+    }
+}

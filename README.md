@@ -1,0 +1,209 @@
+# pua-android
+
+**Phone Use Agent for Android.** Add one MCP server to Claude Code, Codex, Cursor or any other agent, and it can use your own Android phone, while you keep using it.
+
+<!-- DEMO GIF PLACEHOLDER: put the demo here. Left: the owner's screen, in normal use. Right: the agent working on the hidden background display. -->
+
+Tools that let an agent drive a phone already exist. pua-android is built to make it feel good on the phone you use every day: fast, cheap in tokens, and without taking the screen away from you. It is tuned first for Samsung Galaxy.
+
+> **Status: early development.** Tested on a Galaxy S25 with One UI 9 and Android 17. Other phones should work from Android 11 on, and reports are welcome.
+
+## What you do not need
+
+- **No app on the phone.** A small server is started over adb under the shell user and exits when the agent is done. Nothing is installed.
+- **No accessibility permission.** There is no accessibility service to enable, and the ones you already run keep running. Tools based on `uiautomator` switch them off while they read the screen.
+- **No keyboard switch.** Korean and other languages are typed as they are, with your own keyboard left in place.
+- **No Node or Python on the computer.** pua-android is one binary. The only other thing it needs is `adb`.
+- **No giving up your screen.** Apps the agent opens run on a hidden background display, muted. You keep using the phone, and the agent can keep working while the phone is locked.
+
+## Install
+
+**macOS and Linux**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jbaehova/pua-android/main/scripts/install.sh | sh
+```
+
+**Windows** (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/jbaehova/pua-android/main/scripts/install.ps1 | iex
+```
+
+The scripts download the binary for your machine from the latest GitHub release, verify its SHA-256 checksum, and put it in `~/.local/bin` (macOS, Linux) or `%LOCALAPPDATA%\Programs\pua-android` (Windows, added to your PATH). Set `PUA_ANDROID_VERSION` to pin a release and `PUA_ANDROID_INSTALL_DIR` to choose the folder. You can also download a binary from the releases page yourself: it is a single file.
+
+### The one prerequisite: adb
+
+| System | Install adb |
+| --- | --- |
+| macOS | `brew install --cask android-platform-tools` |
+| Windows | `winget install Google.PlatformTools` (Samsung phones also need the [Samsung USB driver](https://developer.samsung.com/android-usb-driver)) |
+| Debian, Ubuntu | `sudo apt install adb` |
+| Fedora | `sudo dnf install android-tools` |
+| Arch | `sudo pacman -S android-tools` |
+
+Or download [platform-tools](https://developer.android.com/tools/releases/platform-tools) from Google and put the folder on your PATH.
+
+### On the phone
+
+1. Turn on Developer options: Settings > About phone > Software information, tap **Build number** seven times.
+2. Turn on **USB debugging** in Settings > Developer options.
+3. On a Galaxy, turn off **Auto Blocker** (Settings > Security and privacy) if USB debugging is greyed out or commands are blocked.
+4. Plug the phone in and tap **Allow** on the USB debugging prompt.
+
+Android 11 or newer is required. Android 14 or newer keeps the background display from taking focus or the keyboard from your screen.
+
+## Quick start
+
+Check the setup. `doctor` says what is wrong and how to fix it:
+
+```sh
+pua-android doctor
+```
+
+Add it to your agent. For Claude Code:
+
+```sh
+claude mcp add pua-android -- pua-android mcp
+```
+
+For any other agent that takes an MCP server config:
+
+```json
+{
+  "mcpServers": {
+    "pua-android": {
+      "command": "pua-android",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Then ask the agent for something on your phone, for example "set an alarm for 7:30 on weekdays" or "find the transit route from Gangnam Station to Seoul Station in Naver Map".
+
+Use it without the cable. With the phone on USB and on the same Wi-Fi as the computer, run this once:
+
+```sh
+pua-android wifi
+```
+
+It turns on wireless debugging, pairs by reading the pairing code from the phone's own dialog, and connects. Nothing to type. Later sessions reconnect over Wi-Fi by themselves. `pua-android wifi --off` undoes it.
+
+### From a shell
+
+The same operations are available as commands, which is handy for scripts and for trying things out:
+
+```sh
+pua-android open Calculator        # starts on the hidden agent screen
+pua-android tap @e8                # by ref from the last screen
+pua-android tap Save               # or by visible text
+pua-android type @e12 "장보기 목록"
+pua-android observe --main         # what you see on your own screen
+pua-android stop                   # release the agent screen now
+pua-android help                   # every command
+```
+
+## MCP tools
+
+Eight tools, with short definitions, so they cost little context in every model call.
+
+| Tool | What it does |
+| --- | --- |
+| `observe` | Read a screen as elements with refs such as `@e12`, optionally with a screenshot |
+| `open` | Start an app by name or package, open a URL, or open a settings page such as `settings:display` |
+| `act` | Tap, long press, type, set text or scroll an element, by ref or by its visible text |
+| `press` | Press a key such as back or enter |
+| `gesture` | Tap, long press, double tap, swipe, scroll or pinch by coordinates, when no element fits |
+| `wait` | Wait until text appears or disappears |
+| `batch` | Run up to 30 steps in order in one call, then answer once |
+| `apps` | List installed apps |
+
+Every action waits for the screen to settle and answers with only what changed, so the agent rarely needs a separate read. App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and a miss answers with the closest matches.
+
+## Limits you set
+
+The limits are enforced by the phone-side server on every tap, text entry and app launch. The agent has no tool to change them.
+
+- **Banking, payment, wallet, password and authenticator apps are blocked.** The agent cannot open them, and their screens show no content.
+- **Payment, order and transfer buttons need you.** This also holds for taps by coordinates.
+- **Messages go only to chats you allow.** Send buttons and Enter in messaging apps work only in chats you list.
+- **Password fields refuse text**, and one-time codes are masked when the screen is read.
+
+They are read from a config file on the computer: `~/.config/pua-android/config.json` on macOS and Linux, `%AppData%\pua-android\config.json` on Windows, or the path in `PUA_ANDROID_CONFIG`.
+
+```json
+{
+  "allowSendIn": ["My Chatroom"],
+  "allowApps": [],
+  "blockApps": ["com.example.app"],
+  "allowRisky": false
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `allowSendIn` | Chat titles where the agent may send messages. Empty by default, so it can send nowhere |
+| `allowApps` | Packages to take off the built-in blocked list |
+| `blockApps` | More packages to block |
+| `allowRisky` | `true` lets the agent tap payment, order and transfer buttons. Leave it `false` unless you mean it |
+
+`pua-android doctor` shows the limits in effect.
+
+## Benchmark
+
+Six everyday tasks in system apps (alarm, timer, dark mode, a note with Korean text, a calendar event, a calculation), each done by Claude Code in headless mode with Opus at high effort, with only the tool's MCP server attached. Same phone, same prompts.
+
+| Six tasks, total | mobile-mcp 1.0.21 | agent-device 0.21.46 | pua-android |
+| --- | --- | --- | --- |
+| Wall time | 230 s | 224 s | 107 to 117 s |
+| Model calls | 58 | 83 | 38 to 43 |
+| Input tokens | 1.82M | 5.07M | 0.36M to 0.44M |
+| Runs that took over the owner's screen | 6 of 6 | 6 of 6 | 0 of 18 |
+
+Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17). The other tools were run once per task; pua-android was run for three rounds, and the ranges are the three round totals. Every counted run succeeded. One pua-android calendar run was left out because an event from the previous round had not finished syncing its deletion. The pua-android numbers were taken with its earlier TypeScript host and the same phone-side server; they have not been measured again since the host moved to Go. Tasks, harness and run summaries are in [`bench/`](bench/).
+
+These are small samples on one phone. Run the harness on yours and open an issue with what you see.
+
+## Limits
+
+- Some banking and payment apps refuse to start while USB or wireless debugging is on. This applies to every adb-based tool, and `doctor` lists the ones it knows about.
+- Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium). `doctor` finds them.
+- While the phone is locked, two things do not work: taps by coordinates, and typing text that has no keys (Korean, emoji) into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements and ASCII text work. pua-android tells the agent when text may not have been kept.
+- What the agent searches for goes into your own app histories.
+- Screens without an accessibility tree (maps, games, some web views) are read from screenshots, which costs more tokens.
+- Tested on one phone so far. Reports from other models and Android versions are welcome.
+
+## Build from source
+
+You need Go (the version in `go.mod`).
+
+```sh
+git clone https://github.com/jbaehova/pua-android.git
+cd pua-android
+make build        # or: go build -o bin/ ./cmd/pua-android
+bin/pua-android doctor
+```
+
+The phone-side server is a small Java program, committed as a built jar at `internal/phone/pua-server.jar` and embedded in the binary, so building the host needs only Go. To change the server, edit `server/` and run `make server`, which needs a JDK and the Android SDK (build-tools 36.0.0 and platform android-36), then `make build` again.
+
+`make test` runs `go vet` and the tests.
+
+## How it works
+
+```
+Agent (Claude Code, Codex, Cursor, ...)
+   |  MCP over stdio, or the CLI
+pua-android on the computer        one Go binary
+   |  one socket through adb (USB or Wi-Fi)
+Server on the phone                pushed with adb, runs as the shell user, no APK
+   |- reads the UI tree of every display
+   |- creates the hidden agent display and captures it
+   |- acts through accessibility actions, input events and the clipboard
+```
+
+The model is your agent's own. pua-android has no model and no API key: it is the agent's eyes and hands on the phone.
+
+## License
+
+[Apache-2.0](LICENSE)

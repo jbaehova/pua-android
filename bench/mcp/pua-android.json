@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "../bin/pua-android", "args": ["mcp"] } } }

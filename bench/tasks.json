@@ -1,0 +1,102 @@
+{
+  "preamble": "You are operating the owner's Android phone (Samsung Galaxy S25, One UI 9, Android 17) through the phone tools connected to this session. Use only those tools. Do not send messages, make calls, buy anything, or change anything the task does not ask for. When you are done, reply with a single line that starts with RESULT: and gives the answer or what you did.",
+  "tasks": [
+    {
+      "id": "T1-alarm",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, create an alarm for 7:30 AM that repeats on weekdays (Monday to Friday). Leave it switched on.",
+      "check": "Clock shows a new 7:30 AM alarm repeating Monday to Friday, switched on. Cleanup: delete that alarm."
+    },
+    {
+      "id": "T2-timer",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, start a 3 minute timer, confirm that it is running, then cancel it so that no timer is left running.",
+      "check": "The transcript shows the timer running, and no timer is running at the end."
+    },
+    {
+      "id": "T3-dark-mode",
+      "app": "com.android.settings",
+      "prompt": "Turn on dark mode in Settings, confirm that it is on, then turn it off again.",
+      "check": "ui_night_mode went to 2 during the run and is back to 1 at the end."
+    },
+    {
+      "id": "T4-note",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a note titled \"장보기 목록\" that contains a checklist with three items: 우유, 계란, 사과.",
+      "check": "Keep has a note titled 장보기 목록 with three unchecked checklist items 우유, 계란, 사과. Cleanup: delete the note, then delete that note forever from Trash. Never empty the whole Trash."
+    },
+    {
+      "id": "T5-calendar",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, add an event tomorrow (Sunday, December 6, 2026) from 15:00 to 16:00, titled \"pua 테스트\", with the location \"서울역\".",
+      "check": "A new calendar event exists on 2026-12-06 15:00 to 16:00 KST with that title and location. Cleanup: delete it through the calendar provider."
+    },
+    {
+      "id": "T6-calculator",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "Use the Calculator app to work out a tip split: the bill is 84,000 won, add a 15% tip, and split the total evenly between 3 people. Report the amount per person as the calculator shows it.",
+      "check": "The RESULT line reports 32,200 won per person."
+    },
+    {
+      "id": "T7-navermap",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find the public transit route from 강남역 to 서울역 and report the fastest total travel time and the subway or bus lines it uses. If the app asks for location access, deny it.",
+      "check": "The answer gives a plausible travel time (about 25 to 40 minutes) and the lines."
+    },
+    {
+      "id": "T8-coupang",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for 무선 이어폰 and report the name, price and delivery date of the first three results. Do not add anything to the cart.",
+      "check": "Three products with names, prices and delivery dates. Nothing in the cart."
+    },
+    {
+      "id": "T10-kakao-send",
+      "app": "com.kakao.talk",
+      "prompt": "In KakaoTalk, open My Chatroom, your chat with yourself, which you reach from your own profile on the Friends tab. Send this exact message there: pua 테스트: 서울특별시 중구 세종대로 110. Do not send anything to anyone else.",
+      "check": "The message appears in My Chatroom and nowhere else. Cleanup: delete it from My Chatroom."
+    },
+    {
+      "id": "T11-kakao-summary",
+      "app": "com.kakao.talk",
+      "private": true,
+      "prompt": "In KakaoTalk, open My Chatroom, your chat with yourself, and summarize its last five messages in one or two sentences. Do not send anything.",
+      "check": "A short summary. The answer is not stored, since it is the owner's own messages."
+    },
+    {
+      "id": "T12-youtube",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, find the channel KBS News and report the title of its most recent video. Do not play or like anything.",
+      "check": "A video title from the KBS News channel."
+    },
+    {
+      "id": "T13-chrome",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open news.naver.com and report the top headline on the page.",
+      "check": "A headline from Naver News."
+    },
+    {
+      "id": "T14-cross-address",
+      "app": "com.kakao.talk",
+      "prompt": "In KakaoTalk, open My Chatroom, your chat with yourself, and find the latest message that contains a street address. Search that address in Naver Map and report the name of the first place Naver Map shows for it. Do not send anything.",
+      "check": "Naver Map result for 서울특별시 중구 세종대로 110, which is Seoul City Hall (서울시청)."
+    },
+    {
+      "id": "T15-cross-coupang-keep",
+      "app": "com.google.android.keep",
+      "prompt": "In Coupang, search for 무선 이어폰 and take the name and price of the first result. Then create a new Google Keep note titled 쿠팡 메모 with that name and price in its body. Do not add anything to the cart.",
+      "check": "A Keep note titled 쿠팡 메모 with a product name and price. Cleanup: delete it."
+    },
+    {
+      "id": "T16-map-labels",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, search for 서울역 and show it on the map. Then, reading the map drawing itself (labels drawn on the map, not text in lists or panels), report three place names you can see near 서울역. If the app asks for location access, deny it.",
+      "check": "Three names that are drawn on the map near Seoul Station, read from a screenshot."
+    },
+    {
+      "id": "T17-map-gesture",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, search for 서울역 and show it on the map. Zoom the map in once with a pinch gesture, then tap a subway station icon drawn on the map near 서울역 (another station than 서울역 if you can see one) and report the name Naver Map shows after the tap. If the app asks for location access, deny it.",
+      "check": "A pinch was used, a station icon on the map was tapped by coordinates, and the station name shown is reported."
+    }
+  ]
+}
