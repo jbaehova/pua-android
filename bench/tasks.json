@@ -206,6 +206,12 @@
       "app": "com.sec.android.app.clockpackage",
       "prompt": "In the Clock app, set the timer to 1 minute 30 seconds with the app's own controls on the Timer tab, start it, confirm that it is counting down, then cancel it.",
       "check": "A timer of 1:30 was started through the Timer tab and cancelled."
+    },
+    {
+      "id": "T36-web-form",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://httpbin.org/forms/post and fill in the form with made-up data: customer name \"Test User\", telephone \"010-0000-0000\", pizza size Medium, topping Bacon, and delivery instructions \"문 앞에 두세요\". Submit it and report the values the server says it received.",
+      "check": "The echoed form has custname Test User, custtel 010-0000-0000, size medium, topping bacon and the Korean comment."
     }
   ]
 }

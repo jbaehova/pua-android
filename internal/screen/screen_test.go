@@ -242,6 +242,26 @@ func TestShownLeavesOutChildrenThatRepeatTheirParent(t *testing.T) {
 	}
 }
 
+func TestWebCheckboxesComeWithANoteAboutTheirState(t *testing.T) {
+	page := func() *Snapshot {
+		return &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: []Node{
+			{Ref: 1, Depth: 0, Role: "Heading", Text: "Order", Web: true},
+			{Ref: 2, Depth: 0, Role: "CheckBox", Desc: "Bacon", Flags: "c", Web: true},
+		}}}}
+	}
+	if got := Format(page(), Options{AgentDisplay: 2}); !strings.HasSuffix(got, webControlsNote) {
+		t.Errorf("Format() = %q, want the note about web checkboxes at the end", got)
+	}
+	if got, _ := Diff(page(), page(), Options{AgentDisplay: 2}); !strings.HasSuffix(got, "(no visible change)\n"+webControlsNote) {
+		t.Errorf("Diff() = %q, want the note after no visible change", got)
+	}
+	// A checkbox of an app says whether it is on, and needs no note.
+	native := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "app", Nodes: []Node{{Ref: 1, Role: "CheckBox", Text: "Bacon", Flags: "cx"}}}}}
+	if got := Format(native, Options{AgentDisplay: 2}); strings.Contains(got, "web page") {
+		t.Errorf("Format() of an app's checkbox = %q", got)
+	}
+}
+
 func TestRowsOfTextsAreOneLine(t *testing.T) {
 	nodes := []Node{
 		{Ref: 1, Depth: 0, Role: "RecyclerView", Flags: "s"},

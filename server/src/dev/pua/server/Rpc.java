@@ -29,6 +29,9 @@ final class Rpc {
     private static final int MAX_STEPS = 30;
     private static final int MAX_FIND_SCROLLS = 12;
     private static final long SETTLE_TIMEOUT_MS = 3000;
+    // Chrome hands over what changed on a page in batches, a few hundred milliseconds after the fact.
+    private static final long WEB_QUIET_MS = 450;
+    private static final long WEB_FIRST_EVENT_MS = 600;
     private static final long OPEN_TIMEOUT_MS = 6000;
 
     private static final Map<String, Integer> KEYS = new HashMap<>();
@@ -69,6 +72,8 @@ final class Rpc {
         long since;
         final JSONObject info = new JSONObject();
         long timeoutMs = SETTLE_TIMEOUT_MS;
+        /** A web page reports a change some time after it happened, so actions on one wait longer for quiet. */
+        boolean web;
 
         Done(int display, long since) {
             this.display = display;
@@ -133,6 +138,16 @@ final class Rpc {
                 return displayInfo(p);
             case "debug_events":
                 return automation.events.recentEvents(p.optLong("ms", 5000));
+            case "debug_node": {
+                // Everything Android says about one element, for finding where an app keeps a label.
+                android.view.accessibility.AccessibilityNodeInfo n = automation.node(parseRef(p.get("ref")));
+                JSONObject extras = new JSONObject();
+                if (n.getExtras() != null) for (String k : n.getExtras().keySet()) extras.put(k, String.valueOf(n.getExtras().get(k)));
+                return new JSONObject().put("node", n.toString()).put("extras", extras)
+                        .put("state", String.valueOf(n.getStateDescription())).put("tooltip", String.valueOf(n.getTooltipText()));
+            }
+            case "debug_tree":
+                return new JSONObject().put("tree", automation.rawTree(display(p, true)));
             case "debug_borrow":
                 displays.markBorrowed(p.getInt("task"));
                 return new JSONObject().put("ok", true);
@@ -184,7 +199,7 @@ final class Rpc {
 
     /** Settles after an action and returns the new screen with the action's details. */
     private JSONObject finish(Done d) throws Exception {
-        JSONObject s = settled(d.display, d.since, d.timeoutMs);
+        JSONObject s = settled(d.display, d.since, d.timeoutMs, d.web);
         for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
             String k = it.next();
             s.put(k, d.info.get(k));
@@ -250,10 +265,15 @@ final class Rpc {
                 done.timeoutMs = OPEN_TIMEOUT_MS;
                 JSONObject r = displays.open(p.getString("target"), d);
                 String pkg = r.optString("package", "");
+                String link = p.getString("target").trim().toLowerCase(java.util.Locale.ROOT);
                 if (!pkg.isEmpty() && !automation.waitForWindow(pkg, d, OPEN_TIMEOUT_MS)) {
                     r.put("windowTimedOut", true);
                     // Some apps refuse other displays and come up on the owner's screen instead.
                     if (d != 0 && displays.displayOfPackage(pkg) == 0) r.put("openedOnMain", true);
+                } else if (link.startsWith("http://") || link.startsWith("https://")) {
+                    // A browser's window is there before its page is: wait for the page, so the answer has it.
+                    automation.waitForWebContent(d, 4000);
+                    done.web = true;
                 }
                 for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) {
                     String k = it.next();
@@ -305,6 +325,7 @@ final class Rpc {
             case "tap":
                 via = automation.click(ref, false);
                 done.since = Math.max(done.since, automation.actedAt);
+                done.web = automation.actedOnWeb;
                 break;
             case "long_click":
             case "long_press":
@@ -594,7 +615,12 @@ final class Rpc {
 
     /** Settles after an action that started at since, then returns the screen of the display it acted on. */
     private JSONObject settled(int display, long since, long timeoutMs) throws Exception {
-        long waited = automation.events.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
+        return settled(display, since, timeoutMs, false);
+    }
+
+    private JSONObject settled(int display, long since, long timeoutMs, boolean web) throws Exception {
+        long waited = automation.events.settle(display, since, web ? WEB_QUIET_MS : QUIET_MS, web ? WEB_QUIET_MS : TRANSITION_QUIET_MS,
+                web ? WEB_FIRST_EVENT_MS : FIRST_EVENT_MS, timeoutMs);
         boolean stillChanging = automation.events.stillChanging;
         JSONObject screen = automation.observe(display).put("settledMs", waited).put("display", display);
         if (stillChanging) screen.put("stillChanging", true);

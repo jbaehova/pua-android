@@ -28,8 +28,9 @@ type Node struct {
 	// Break marks the first element of a block of a web page (a paragraph, a heading, a table cell): text is
 	// not joined across it.
 	Break bool `json:"brk,omitempty"`
-	// Web is set by MarkWeb for elements inside a web page.
-	Web bool `json:"-"`
+	// Web says the element is part of a web page. The phone-side server sets it, and MarkWeb sets it for
+	// everything under a web view.
+	Web bool `json:"web,omitempty"`
 }
 
 // Window is one window of a snapshot.
@@ -379,7 +380,7 @@ func piece(n Node, leaf bool) byte {
 	if (r == "text" || r == "group") && n.Flags == "" {
 		return 't'
 	}
-	if (r == "link" || r == "text" || r == "group") && n.Flags == "c" && len(label) <= 120 && !fileName.MatchString(label) {
+	if (r == "link" || r == "text" || r == "group") && (n.Flags == "c" || n.Flags == "cf") && len(label) <= 120 && !fileName.MatchString(label) {
 		return 'l'
 	}
 	return 0
@@ -667,7 +668,29 @@ func Format(s *Snapshot, o Options) string {
 	if len(out) == 0 {
 		return "(nothing on this screen)"
 	}
+	if statelessWebControls(s) {
+		out = append(out, webControlsNote)
+	}
 	return strings.Join(out, "\n")
+}
+
+// webControlsNote is added when a web page has checkboxes or radio buttons. Chrome reports neither their state
+// nor, often, their labels unless a screen reader is running, so the list alone would mislead.
+const webControlsNote = "(This web page does not report whether its checkboxes and radio buttons are on, and may leave out their labels. A screenshot shows them.)"
+
+func statelessWebControls(s *Snapshot) bool {
+	for _, w := range visibleWindows(s) {
+		for _, n := range w.Nodes {
+			if !n.Web || strings.ContainsAny(n.Flags, "Xx") {
+				continue
+			}
+			switch role(n.Role) {
+			case "checkbox", "radio", "switch":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // lineSet is the element lines of a snapshot by ref, in the order the refs first appear.
@@ -726,6 +749,9 @@ func Diff(prev, next *Snapshot, o Options) (text string, full bool) {
 	}
 	total := len(added) + len(removed) + len(changed)
 	if total == 0 {
+		if statelessWebControls(next) {
+			return nextHeaders + "\n(no visible change)\n" + webControlsNote, false
+		}
 		return nextHeaders + "\n(no visible change)", false
 	}
 	most := len(a.order)

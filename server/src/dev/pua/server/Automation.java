@@ -131,6 +131,45 @@ final class Automation {
         return false;
     }
 
+    /**
+     * Waits until a web page that is loading on a display has something to read. A browser shows an empty web
+     * view first, and a read at that moment comes back with nothing. Returns soon when no web view is there (the
+     * link went to an app), and at the latest after timeoutMs.
+     */
+    void waitForWebContent(int display, long timeoutMs) {
+        long start = SystemClock.uptimeMillis();
+        while (true) {
+            long elapsed = SystemClock.uptimeMillis() - start;
+            if (elapsed >= timeoutMs) return;
+            clearCache();
+            int state = 0;
+            List<AccessibilityWindowInfo> windows = ua.getWindowsOnAllDisplays().get(display);
+            if (windows != null) {
+                for (AccessibilityWindowInfo w : windows) {
+                    if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                    AccessibilityNodeInfo root = w.getRoot();
+                    if (root != null) state = Math.max(state, webState(root, new int[] {0}, false));
+                }
+            }
+            if (state == 2 || (state == 0 && elapsed >= 600)) return;
+            SystemClock.sleep(120);
+        }
+    }
+
+    /** 0: no web view under n. 1: a web view without content yet. 2: a web view with text in it. */
+    private static int webState(AccessibilityNodeInfo n, int[] seen, boolean inWeb) {
+        if (seen[0]++ > 400) return inWeb ? 1 : 0;
+        boolean webView = "WebView".equals(role(n)) || "Web View".contentEquals(str(n.getContentDescription()));
+        boolean here = inWeb || webView || webRole(n) != null;
+        if (here && webRole(n) != null && nonEmpty(n.getText())) return 2;
+        int state = here ? 1 : 0;
+        for (int i = 0; i < n.getChildCount() && state < 2; i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c != null) state = Math.max(state, webState(c, seen, here));
+        }
+        return state;
+    }
+
     // ------------------------------------------------------------------ observe
 
     /** Snapshot of every window, or only the windows of one display when display >= 0. */
@@ -185,6 +224,7 @@ final class Automation {
         if (keep) {
             JSONObject o = describe(n, windowId, display, depth);
             if (web != null) {
+                o.put("web", true);
                 if ("heading".equals(web)) o.put("role", "Heading");
                 else if ("link".equals(web)) o.put("role", "Link");
                 if (blockSeq != emittedSeq) o.put("brk", true);
@@ -350,6 +390,49 @@ final class Automation {
         return e == null ? -1 : e.display;
     }
 
+    /** Every node of a display as Android gives it, kept or not, one per line: for debugging what a read leaves out. */
+    String rawTree(int display) {
+        clearCache();
+        StringBuilder b = new StringBuilder();
+        List<AccessibilityWindowInfo> windows = ua.getWindowsOnAllDisplays().get(display);
+        if (windows == null) return "";
+        for (AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root != null) rawTree(root, 0, b);
+        }
+        return b.toString();
+    }
+
+    private static void rawTree(AccessibilityNodeInfo n, int depth, StringBuilder b) {
+        for (int i = 0; i < depth; i++) b.append(' ');
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        b.append(role(n)).append(" web=").append(webRole(n)).append(" text=").append(n.getText()).append(" desc=").append(n.getContentDescription())
+                .append(" visible=").append(n.isVisibleToUser()).append(" checkable=").append(n.isCheckable()).append(" checked=").append(n.isChecked())
+                .append(" ").append(r.toShortString()).append('\n');
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c != null) rawTree(c, depth + 1, b);
+        }
+    }
+
+    /** Taps the middle of an element with a real touch, when the phone and the element allow it. */
+    boolean touch(AccessibilityNodeInfo n, int display) {
+        try {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            if (r.isEmpty() && webRole(n) != null) r = showOnScreen(n);
+            if (r.isEmpty() || Displays.keyguardLocked() || guard.topWindowAt(display, r.centerX(), r.centerY()) != n.getWindowId()) return false;
+            guard.checkPoint(display, r.centerX(), r.centerY());
+            input.tap(r.centerX(), r.centerY(), display);
+            SystemClock.sleep(200);
+            n.refresh();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** The point in the middle of an element, brought into view first when it is part of a web page. */
     int[] center(int ref) throws RpcError {
         AccessibilityNodeInfo n = node(ref);
@@ -365,6 +448,8 @@ final class Automation {
      * of its own, so settling has to count from here.
      */
     volatile long actedAt;
+    /** Whether the last click was on an element of a web page. */
+    volatile boolean actedOnWeb;
 
     /** Clicks a node, or its nearest clickable ancestor. Falls back to a tap on its center. */
     String click(int ref, boolean longClick) throws Exception {
@@ -380,6 +465,7 @@ final class Automation {
         // does. And anything in a web page: Chrome accepts the click action on a link and then does not follow it.
         // Touches are dropped while the phone is locked, so then the action is what is left.
         boolean web = webRole(n) != null;
+        actedOnWeb = web;
         if (web && r.isEmpty()) r = showOnScreen(n);
         if ((longClick || web) && !r.isEmpty() && n.isVisibleToUser() && !Displays.keyguardLocked()
                 && guard.topWindowAt(displayOf(ref), r.centerX(), r.centerY()) == n.getWindowId()) {

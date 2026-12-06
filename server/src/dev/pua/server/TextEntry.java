@@ -64,6 +64,8 @@ final class TextEntry {
             throw new RpcError("needs_owner", "this is a password field. Ask the owner to type it");
         }
         int display = a.displayOf(ref);
+        // A field of a web page only takes input after a real touch: the focus action alone does not give it the keyboard's attention.
+        if (webRole(n) != null && !n.isFocused() && !"set".equals(method)) a.touch(n, display);
         String current = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
         if (inNumberPicker(n) && !"set".equals(method)) {
             return enterPicker(n, current, text, display);
@@ -104,6 +106,13 @@ final class TextEntry {
         try {
             Clipboards.paste(a.input, n, text, display);
             if (hasText(n, expected)) return "paste";
+            // The paste action was accepted and nothing came of it: press the paste key instead.
+            n.refresh();
+            String after = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
+            if (after.equals(current)) {
+                Clipboards.paste(a.input, n, text, display, true);
+                if (hasText(n, expected)) return "paste";
+            }
         } catch (Throwable t) {
             System.out.println("paste failed: " + t);
         }

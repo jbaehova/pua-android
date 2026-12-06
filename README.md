@@ -188,6 +188,7 @@ These are small samples on one phone. Run the harness on yours and open an issue
 - Some banking and payment apps refuse to start while USB or wireless debugging is on. This applies to every adb-based tool, and `doctor` lists the ones it knows about.
 - Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium). `doctor` finds them.
 - While the phone is locked, three things do not work: taps by coordinates, buttons in web pages (Chrome only reacts to a real touch, and Android drops touches on a locked phone), and typing text that has no keys (Korean, emoji) into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements of apps, links in web pages (opened by their address) and ASCII text work. pua-android tells the agent when a step may not have taken.
+- Web pages do not say whether their checkboxes and radio buttons are on, and often not what they are called: Chrome only reports that to a screen reader. pua-android tells the agent, which then looks at a screenshot.
 - What the agent searches for goes into your own app histories.
 - Screens without an accessibility tree (maps, games, some web views) are read from screenshots, which costs more tokens.
 - Tested on one phone so far. Reports from other models and Android versions are welcome.
