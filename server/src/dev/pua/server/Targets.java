@@ -210,10 +210,13 @@ final class Targets {
         for (int i = 0; i < all.size(); i++) {
             String label = normalize(labels.get(i));
             String pkg = all.get(i).activityInfo.packageName.toLowerCase(Locale.ROOT);
+            // An app whose label is in another script is asked for by the name in its package: "musinsa" for
+            // 무신사 (com.musinsa.store). That counts as much as a word of the label does.
+            List<String> names = names(pkg);
             int score = 0;
             for (String w : words) {
                 if (w.length() < 2) continue;
-                if (label.contains(w)) score += 2;
+                if (label.contains(w) || (w.length() >= 3 && names.contains(w))) score += 2;
                 else if (pkg.contains(w)) score += 1;
             }
             if (score > 0) close.add(labels.get(i) + " (" + all.get(i).activityInfo.packageName + ")");
@@ -225,6 +228,23 @@ final class Targets {
         if (best != null && bestScore >= 2 && close.size() == 1) return component(best);
         String hint = close.isEmpty() ? "Call apps to list installed apps" : "Closest: " + String.join(", ", close.subList(0, Math.min(5, close.size())));
         throw new RpcError("app_not_found", "no installed app matches \"" + target + "\". " + hint);
+    }
+
+    private static final List<String> DOMAIN_PARTS = java.util.Arrays.asList(
+            "com", "net", "org", "co", "kr", "io", "me", "app", "jp", "us", "de", "uk", "edu", "ac", "or", "ne", "go", "dev", "ai", "tv");
+
+    /**
+     * The parts of a package name that name the maker or the app: "musinsa" in com.musinsa.store, "yanolja" in
+     * com.cultsotry.yanolja.nativeapp. The domain ending is left out, and so is the last part when there are
+     * others, since that one mostly says what kind of thing it is (store, browser, search).
+     */
+    static List<String> names(String pkg) {
+        List<String> names = new ArrayList<>();
+        for (String part : pkg.split("\\.")) {
+            if (!DOMAIN_PARTS.contains(part)) names.add(part);
+        }
+        if (names.size() > 1) names.remove(names.size() - 1);
+        return names;
     }
 
     private static String component(ResolveInfo ri) {
