@@ -85,6 +85,8 @@ final class Events {
                     ringAt[ringNext] = now;
                     ringDisplay[ringNext] = display;
                     ringKey[ringNext] = transition ? TRANSITION : eventKey(e);
+                    ringText[ringNext] = type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                            || (e.getContentChangeTypes() & (AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT | AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION)) != 0;
                     ringNext = (ringNext + 1) % ringAt.length;
                 }
                 break;
@@ -97,12 +99,15 @@ final class Events {
     private final long[] ringAt = new long[128];
     private final long[] ringKey = new long[128];
     private final int[] ringDisplay = new int[128];
+    private final boolean[] ringText = new boolean[128];
     private int ringNext;
     private static final long TRANSITION = -1;
     private static Method eventSourceNodeId;
     /** How long a screen must have kept changing before it can count as ticking, and the window that is looked at. */
     private static final long TICK_AFTER_MS = 700;
     private static final long TICK_WINDOW_MS = 500;
+    /** The window for changes that are not text: an animation looks like ticking for as long as it runs. */
+    private static final long TICK_LONG_WINDOW_MS = 1000;
     /** Whether the last settle ended while the screen was still changing. */
     volatile boolean stillChanging;
 
@@ -127,25 +132,35 @@ final class Events {
      * Whether the display keeps changing at a steady pace in one or two places and nowhere else: a running
      * stopwatch, a countdown, a blinking element. Such a screen never goes quiet, and waiting longer shows nothing
      * new. Loading content is different: it comes in bursts, from many elements, or with window transitions.
+     *
+     * Where a text is among what changes (a clock's digits), half a second of it is enough. Without one it must
+     * go on for a full second: a row that slides out of a list, or a notice that slides in, changes at the same
+     * steady pace while it moves, and a read in the middle of that shows a screen that is not there any more.
      */
     private boolean ticking(int display, long now) {
+        return ticking(display, now, TICK_WINDOW_MS, true) || ticking(display, now, TICK_LONG_WINDOW_MS, false);
+    }
+
+    private boolean ticking(int display, long now, long window, boolean needsText) {
         long[] at = new long[ringAt.length];
         int count = 0;
         long k1 = 0, k2 = 0;
+        boolean text = false;
         synchronized (ringAt) {
             for (int n = 0; n < ringAt.length; n++) {
                 int i = (ringNext + n) % ringAt.length; // oldest first
-                if (ringAt[i] == 0 || ringAt[i] < now - TICK_WINDOW_MS) continue;
+                if (ringAt[i] == 0 || ringAt[i] < now - window) continue;
                 if (display >= 0 && ringDisplay[i] != display && ringDisplay[i] != -1) continue;
                 long k = ringKey[i];
                 if (k == TRANSITION) return false;
+                text |= ringText[i];
                 if (k1 == 0 || k == k1) k1 = k;
                 else if (k2 == 0 || k == k2) k2 = k;
                 else return false;
                 at[count++] = ringAt[i];
             }
         }
-        if (count < 4 || now - at[0] < TICK_WINDOW_MS / 2) return false;
+        if (count < 4 || now - at[0] < window / 2 || (needsText && !text)) return false;
         long[] gaps = new long[count];
         for (int i = 1; i < count; i++) gaps[i - 1] = at[i] - at[i - 1];
         gaps[count - 1] = now - at[count - 1];
