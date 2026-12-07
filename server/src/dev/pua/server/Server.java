@@ -34,6 +34,11 @@ final class Server {
     void run() throws Exception {
         automation = Automation.connect();
         Displays.restoreLeftoverMutes();
+        Displays.unmuteEverything();
+        // A server that is told to end (the shell that started it going away) still gives the sound back.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (!shutDown) shutdown();
+        }, "pua-shutdown"));
         displays = new Displays();
         // Any app that shows up on the agent display is muted, not only the ones opened by name.
         automation.events.onWindow = displays::muteIfOnAgent;

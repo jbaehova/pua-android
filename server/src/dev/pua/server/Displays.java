@@ -101,6 +101,7 @@ final class Displays {
             }
         }, new Handler(readerThread.getLooper()));
         agent = dm.createVirtualDisplay("pua-android", width, height, dpi, reader.getSurface(), flags);
+        released = false;
         int id = agentId();
         try {
             setImePolicy(id, IME_POLICY_HIDE);
@@ -117,7 +118,11 @@ final class Displays {
 
     /** Moves borrowed tasks back, removes the agent's own tasks, then releases the display. */
     synchronized void releaseAll() {
-        if (agent == null) return;
+        released = true;
+        if (agent == null) {
+            restoreAudio();
+            return;
+        }
         int id = agentId();
         for (int[] task : rootTasks()) {
             if (task[1] != id) continue;
@@ -212,7 +217,9 @@ final class Displays {
     // ------------------------------------------------------------------ audio
 
     /** Previous PLAY_AUDIO mode of each package this session muted. */
-    private final java.util.Map<String, String> mutedAudio = new java.util.HashMap<>();
+    private final java.util.Map<String, String> mutedAudio = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Apps the owner started using on their own screen while this session had them muted. They stay unmuted. */
+    private final Set<String> ownerUses = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * Mutes an app opened on the agent screen, so it does not play sound through the owner's speaker. Skipped
@@ -221,22 +228,36 @@ final class Displays {
      */
     synchronized String muteForAgent(String pkg) {
         if (pkg == null || mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg)) return null;
+        // A mute asked for by a window event can get its turn after the agent screen was released. Nothing would
+        // undo it then.
+        if (released) return null;
         String uid = uidOf(pkg);
         if (uid != null && playing(uid)) {
             return "Sound from " + pkg + " is not muted, because the owner is playing sound from it";
         }
         String before = exec("appops", "get", pkg, "PLAY_AUDIO").trim();
-        String mode = "default";
+        String mode = "allow";
         Matcher m = Pattern.compile("PLAY_AUDIO: (\\w+)").matcher(before);
-        if (m.find()) mode = m.group(1);
-        // "ignore" is this server's own mark. Finding it means an earlier server died before it could undo it, so
-        // what is given back at the end is the sound, not the mute.
-        if ("ignore".equals(mode)) mode = "default";
-        exec("appops", "set", pkg, "PLAY_AUDIO", "ignore");
+        if (m.find()) mode = soundMode(m.group(1));
+        // Written down before it is done: a server that dies in between must leave a record, not a silent app.
         mutedAudio.put(pkg, mode);
         rememberMuted();
+        exec("appops", "set", pkg, "PLAY_AUDIO", "ignore");
         return null;
     }
+
+    /**
+     * The mode to give an app's sound back with. It is never "default": the phone lets an app play only when the
+     * mode is "allow", and a stored "default" is not that, so an app set back to "default" stays silent, for good
+     * and across restarts. An app that was never touched has no stored mode at all, which counts as "allow".
+     * "ignore" is this server's own mark, left by one that died: what is given back is the sound, not the mute.
+     */
+    static String soundMode(String found) {
+        return "deny".equals(found) || "errored".equals(found) ? found : "allow";
+    }
+
+    /** Set when the agent screen is released for good, so that late mutes are dropped. */
+    private volatile boolean released;
 
     /** Parts of the system that show windows everywhere and must keep their sound. */
     private static final Set<String> NEVER_MUTED = new HashSet<>(java.util.Arrays.asList(
@@ -248,11 +269,18 @@ final class Displays {
      * took, or an app that one of the agent's apps started.
      */
     void muteIfOnAgent(int display, String pkg) {
-        if (display == 0 || agent == null || display != agentId() || pkg == null) return;
-        if (mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg)) return;
+        if (pkg == null) return;
+        if (display == 0) {
+            // The owner is using this app on their own screen. Their sound comes first: an app that stays silent
+            // in the owner's hands is worse than a sound from the agent screen.
+            if (mutedAudio.containsKey(pkg) && ownerUses.add(pkg)) muter.execute(() -> unmute(pkg));
+            return;
+        }
+        if (agent == null || display != agentId()) return;
+        if (mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg) || ownerUses.contains(pkg)) return;
         muter.execute(() -> {
             try {
-                muteForAgent(pkg);
+                if (!ownerUses.contains(pkg)) muteForAgent(pkg);
             } catch (Throwable t) {
                 System.out.println("mute failed: " + t);
             }
@@ -264,6 +292,14 @@ final class Displays {
         t.setDaemon(true);
         return t;
     });
+
+    private synchronized void unmute(String pkg) {
+        String mode = mutedAudio.remove(pkg);
+        if (mode == null) return;
+        exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+        rememberMuted();
+        System.out.println("gave " + pkg + " its sound back: the owner is using it");
+    }
 
     /** Where the muted apps are written down, so a server that dies without cleaning up does not leave them muted. */
     private static final String MUTED_FILE = "/data/local/tmp/pua-android-muted";
@@ -287,7 +323,7 @@ final class Displays {
             while ((line = r.readLine()) != null) {
                 String[] parts = line.trim().split(" ");
                 if (parts.length == 2 && parts[0].matches("[\\w.]+") && parts[1].matches("\\w+")) {
-                    exec("appops", "set", parts[0], "PLAY_AUDIO", parts[1]);
+                    exec("appops", "set", parts[0], "PLAY_AUDIO", soundMode(parts[1]));
                     System.out.println("restored sound of " + parts[0]);
                 }
             }
@@ -297,12 +333,36 @@ final class Displays {
         f.delete();
     }
 
+    /**
+     * Gives back the sound of every app whose sound is switched off by app op, record or no record. Only this
+     * server sets that, so an app found this way was left behind: by a server that was killed, or by a phone that
+     * restarted. The setting survives a restart of the phone, and the owner has no screen that shows it.
+     */
+    static void unmuteEverything() {
+        try {
+            // "default" is as silent as "ignore" (see soundMode), and earlier versions of this server left apps
+            // that way: this is also what repairs a phone they were used on.
+            for (String mode : new String[] {"ignore", "default"}) {
+                for (String line : exec("appops", "query-op", "PLAY_AUDIO", mode).split("\n")) {
+                    String pkg = line.trim();
+                    if (!pkg.matches("[\\w.]+")) continue;
+                    exec("appops", "set", pkg, "PLAY_AUDIO", "allow");
+                    System.out.println("restored sound of " + pkg + " (found as " + mode + ")");
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("could not look for muted apps: " + t);
+        }
+    }
+
     private synchronized void restoreAudio() {
         for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
             exec("appops", "set", e.getKey(), "PLAY_AUDIO", e.getValue());
         }
         mutedAudio.clear();
         new java.io.File(MUTED_FILE).delete();
+        // And whatever is muted without being in the list: no app may stay silent after the agent screen is gone.
+        unmuteEverything();
     }
 
     private static String uidOf(String pkg) {
@@ -446,6 +506,7 @@ final class Displays {
                 if (t[0] == handed && t[1] == 0) {
                     moveToDisplay(handed, display, true);
                     result.put("package", pkg).put("resumedAfterHandoff", true);
+                    ownerUses.remove(pkg);
                     String note = muteForAgent(pkg);
                     if (note != null) result.put("audioNote", note);
                     return result;
@@ -463,6 +524,8 @@ final class Displays {
             }
         }
         if (display != 0 && display == agentId()) {
+            // The agent asked for this app by name: it is the agent's again, until the owner uses it.
+            if (pkg != null) ownerUses.remove(pkg);
             String note = muteForAgent(pkg);
             if (note != null) result.put("audioNote", note);
         }
