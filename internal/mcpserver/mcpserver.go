@@ -222,7 +222,7 @@ func tools() []tool {
 			name:        "act",
 			description: "Act on an element by ref, or by its visible text with label. type appends text, set_text replaces it; without ref or label they go to the focused field. On a slider, set_text sets its value: a number or a percent. Returns what changed.",
 			schema: objectSchema(`"ref":{"type":"string","description":"Element ref, like @e12"},`+
-				`"label":{"type":"string","description":"Visible text of the element, if you have no ref"},`+
+				`"label":{"type":"string","description":"The element's full visible text, if you have no ref"},`+
 				`"scroll":{"type":"boolean","description":"With label: scroll down to find it"},`+
 				`"action":`+enumSchema(actions)+`,`+
 				`"text":{"type":"string","description":"For type and set_text"},`+displayProp, "action"),

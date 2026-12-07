@@ -558,10 +558,14 @@ final class Rpc {
         int d = display(p, true);
         String label = p.getString("label");
         boolean scroll = p.optBoolean("scroll", false);
+        // An element that only contains the words is not what was asked for: with scroll, look further down for
+        // one that is called that, and name the near one if there is none.
+        String near = null;
         try {
             return automation.findByLabel(d, label, scroll ? 600 : p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
         } catch (RpcError e) {
-            if (!scroll || !"label_not_found".equals(e.code)) throw e;
+            if (!scroll || !("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
+            if ("label_near".equals(e.code)) near = e.getMessage();
         }
         int scrolled = 0;
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
@@ -572,7 +576,8 @@ final class Rpc {
             try {
                 return automation.findByLabel(d, label, 300);
             } catch (RpcError e) {
-                if (!"label_not_found".equals(e.code)) throw e;
+                if (!("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
+                if (near == null && "label_near".equals(e.code)) near = e.getMessage();
             }
             if (!moved) break;
         }
@@ -586,8 +591,9 @@ final class Rpc {
             }
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
         }
-        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, also after scrolling down "
-                + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started");
+        String where = "also after scrolling down " + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started";
+        if (near != null) throw new RpcError("label_near", near + ". Nothing with exactly that label was found, " + where);
+        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, " + where);
     }
 
     private Done key(JSONObject p) throws Exception {

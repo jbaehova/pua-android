@@ -450,6 +450,7 @@ final class Automation {
             JSONObject screen = observe(display);
             int best = -1;
             int bestScore = 0;
+            String bestLabel = null;
             // Labels that only contain the wanted words, for telling a single near match from a guess among several.
             java.util.Set<String> near = new java.util.LinkedHashSet<>();
             JSONArray windows = screen.getJSONArray("windows");
@@ -465,9 +466,11 @@ final class Automation {
                     tappable[depth] = n.optString("flags", "").contains("c");
                     for (int d = depth + 1; d < tappable.length; d++) tappable[d] = false;
                     int score = 0;
+                    String matched = null;
                     for (String key : new String[] {"text", "desc", "hint"}) {
                         String v = squash(n.optString(key, ""));
                         if (v.isEmpty()) continue;
+                        int was = score;
                         // An exact match always beats a partial one: "Search" must not pick "Voice search".
                         if (v.equals(wanted)) score = Math.max(score, 30);
                         // A row is shown as its texts joined ("Screen mode | Vivid"): its first text names it.
@@ -478,6 +481,7 @@ final class Automation {
                             score = Math.max(score, 10);
                             near.add(v.length() > 60 ? v.substring(0, 60) + "…" : v);
                         }
+                        if (score > was) matched = v;
                     }
                     if (score == 0) continue;
                     String flags = n.optString("flags", "");
@@ -488,6 +492,7 @@ final class Automation {
                     if (score > bestScore) {
                         bestScore = score;
                         best = n.getInt("ref");
+                        bestLabel = matched;
                     }
                 }
             }
@@ -503,8 +508,15 @@ final class Automation {
                 throw new RpcError("label_ambiguous", "nothing is labeled exactly \"" + label + "\", and " + near.size()
                         + " elements contain it: " + names + ". Use the full label or a ref");
             }
-            if (best >= 0) return best;
+            if (best >= 0 && bestScore >= 20) return best;
             if (SystemClock.uptimeMillis() - start >= timeoutMs) {
+                // One element contains the words and is not called that. It is not tapped on a guess: "Remove"
+                // landed on "Remove offline access" both times an agent asked for it. Its ref is one call away.
+                if (best >= 0 && bestLabel != null) {
+                    String shown = bestLabel.length() > 60 ? bestLabel.substring(0, 60) + "…" : bestLabel;
+                    throw new RpcError("label_near", "nothing is labeled exactly \"" + label + "\". The only element containing it is \""
+                            + shown + "\" (@e" + best + "): use its ref if that is what you mean");
+                }
                 throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" is on screen");
             }
             events.settle(display, events.now(), 150, 300, 600);
