@@ -176,6 +176,9 @@ if command -v python3 > /dev/null; then
   check "nothing was booked" "$(p observe | grep -c 'BOOKED')" '^0$'
   pw=$(p observe | ref 'password')
   check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
+  p tap "$pw" > /dev/null
+  check "and a letter key pressed into it" "$(p key a)" 'password field'
+  check "a number is a digit key, never a raw key code" "$(p key 26)" 'unknown key 26'
   kill "$web_pid" 2> /dev/null; wait "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1; trap - EXIT
 else
   echo "skip  the page of our own (python3 is needed to serve it)"

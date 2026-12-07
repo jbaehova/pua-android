@@ -245,7 +245,7 @@ func tools() []tool {
 		},
 		{
 			name:        "press",
-			description: "Press a key: back, enter, delete, tab, search, escape, dpad_up/down/left/right. home and recents work on the main screen only.",
+			description: "Press a key: back, enter, delete, tab, search, escape, space, dpad_up/down/left/right, or one letter or digit (for pages that listen for keys; use act to enter text). home and recents work on the main screen only.",
 			schema:      objectSchema(`"key":{"type":"string"},`+displayProp, "key"),
 			call:        callPress,
 		},

@@ -59,6 +59,9 @@ final class Rpc {
         KEYS.put("dpad_down", KeyEvent.KEYCODE_DPAD_DOWN);
         KEYS.put("dpad_left", KeyEvent.KEYCODE_DPAD_LEFT);
         KEYS.put("dpad_right", KeyEvent.KEYCODE_DPAD_RIGHT);
+        KEYS.put("space", KeyEvent.KEYCODE_SPACE);
+        KEYS.put("page_up", KeyEvent.KEYCODE_PAGE_UP);
+        KEYS.put("page_down", KeyEvent.KEYCODE_PAGE_DOWN);
     }
 
     private final Automation automation;
@@ -600,12 +603,18 @@ final class Rpc {
         int d = display(p, true);
         String name = p.getString("key").toLowerCase(Locale.ROOT);
         Integer code = KEYS.get(name);
-        if (code == null) {
-            try {
-                code = Integer.parseInt(name);
-            } catch (NumberFormatException e) {
-                throw new RpcError("bad_key", "unknown key " + name + ". Known keys: " + KEYS.keySet());
-            }
+        boolean printable = code != null && code == KeyEvent.KEYCODE_SPACE;
+        if (code == null && name.matches("[a-z0-9]")) {
+            // A letter or a digit, for pages and games that listen for the key itself: typed text arrives without
+            // key events. Never a number taken as a raw key code: "5" would be the call key.
+            code = KeyEvent.keyCodeFromString("KEYCODE_" + name.toUpperCase(Locale.ROOT));
+            printable = true;
+        }
+        if (code == null || code == KeyEvent.KEYCODE_UNKNOWN) {
+            throw new RpcError("bad_key", "unknown key " + name + ". Known keys: " + new java.util.TreeSet<>(KEYS.keySet()) + ", and single letters and digits");
+        }
+        if (printable && automation.passwordFocused(d)) {
+            throw new RpcError("needs_owner", "this is a password field. Ask the owner to type it");
         }
         if (code == KeyEvent.KEYCODE_HOME && d != 0) {
             throw new RpcError("no_home", "the agent display has no home screen. Use open to start an app");

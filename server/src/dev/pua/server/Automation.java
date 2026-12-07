@@ -684,6 +684,19 @@ final class Automation {
     }
 
     /** Registers the focused text field of a display and returns its ref, for typing without naming a field. */
+    /** Whether the field that has the keyboard's attention is a password field. Keys must not reach it. */
+    boolean passwordFocused(int display) throws RpcError, JSONException {
+        JSONArray windows = observe(display).getJSONArray("windows");
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
+            for (int j = 0; j < nodes.length(); j++) {
+                String flags = nodes.getJSONObject(j).optString("flags", "");
+                if (flags.contains("p") && flags.contains("f")) return true;
+            }
+        }
+        return false;
+    }
+
     int focusedField(int display) throws RpcError, JSONException {
         JSONObject screen = observe(display);
         JSONArray windows = screen.getJSONArray("windows");
