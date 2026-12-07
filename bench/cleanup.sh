@@ -2,7 +2,7 @@
 # Removes what the baseline tasks leave on the phone, using pua-android's own CLI on the agent screen:
 # the "장보기 목록" and "쿠팡 메모" Keep notes (also from Trash), the 07:30 weekday alarm, and "pua 테스트"
 # calendar events, "pua 테스트 문서" documents in Google Docs and the "pua 테스트 연락처" contact (both also from
-# their Trash). The KakaoTalk test message from T10 is not removed here.
+# their Trash), and the Chrome tabs that tasks left open. The KakaoTalk test message from T10 is not removed here.
 # It only touches items with those exact names. It never empties Keep's whole Trash.
 # Usage: bench/cleanup.sh [calendar-baseline-id]
 # Several transports (USB and Wi-Fi) make plain adb calls ambiguous: pin one phone, preferring USB.
@@ -110,5 +110,8 @@ fi
 
 # Calendar: events created by T5 after the baseline id.
 "$ROOT/bench/calendar-check.sh" "${1:-1324}" --delete > /dev/null && echo "calendar: checked"
+
+# Chrome: the tabs that tasks left open. Only tabs that can be tied to a task are closed (see the script).
+p open Chrome > /dev/null && python3 "$ROOT/bench/close-test-tabs.py"
 
 p stop
