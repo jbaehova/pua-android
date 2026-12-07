@@ -24,7 +24,7 @@ Raw streams go to `results/raw/<tool>/`. One summary line per run is appended to
 
 ## Tasks
 
-`tasks.json` holds the shared preamble and 115 tasks. T1 to T6 are the six everyday tasks in system apps that the comparison with other tools uses. The rest were added one kind at a time to find what breaks: Korean apps and maps, settings that are changed and put back, sliders, drags, pickers, web pages and forms, long pages, links from one app to another, and tasks that carry something from one app to the next. Task 4 uses Google Keep because Samsung Notes is not installed on the test phone. Tasks marked `private` have answers that hold the owner's own data or someone's name, so their answers are not stored.
+`tasks.json` holds the shared preamble and 140 tasks. T1 to T6 are the six everyday tasks in system apps that the comparison with other tools uses. The rest were added one kind at a time to find what breaks: Korean apps and maps, settings that are changed and put back, sliders, drags, pickers, web pages and forms, long pages, links from one app to another, and tasks that carry something from one app to the next. Task 4 uses Google Keep because Samsung Notes is not installed on the test phone. Tasks marked `private` have answers that hold the owner's own data or someone's name, so their answers are not stored.
 
 A task that changes a setting says to put back what it found, and the batch commands check the real setting afterwards. Tasks never raise a volume. Tasks that create an alarm are not run on a locked phone without someone watching: a failed delete rings in the morning.
 
