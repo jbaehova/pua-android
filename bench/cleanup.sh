@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Removes what the baseline tasks leave on the phone, using pua-android's own CLI on the agent screen:
 # the "장보기 목록" and "쿠팡 메모" Keep notes (also from Trash), the 07:30 weekday alarm, and "pua 테스트"
-# calendar events. The KakaoTalk test message from T10 is not removed here.
+# calendar events, "pua 테스트 문서" documents in Google Docs and the "pua 테스트 연락처" contact (both also from
+# their Trash). The KakaoTalk test message from T10 is not removed here.
 # It only touches items with those exact names. It never empties Keep's whole Trash.
 # Usage: bench/cleanup.sh [calendar-baseline-id]
 # Several transports (USB and Wi-Fi) make plain adb calls ambiguous: pin one phone, preferring USB.
@@ -49,6 +50,63 @@ for round in 1 2 3; do
   del=$(p observe | ref 'button "Delete"'); p tap "$del" > /dev/null
   echo "clock: deleted the 07:30 alarm"
 done
+
+# Docs: "pua 테스트 문서" documents, out of the list and then out of Trash for good.
+p open "Google Docs" > /dev/null
+for round in 1 2 3; do
+  m=$(p observe | ref 'group "More actions for pua 테스트 문서')
+  [[ -z "$m" ]] && break
+  p tap "$m" > /dev/null
+  p batch '[{"do":"tap","label":"Move to trash","scroll":true}]' > /dev/null
+  c=$(p observe | ref 'button "Move to trash"'); [[ -n "$c" ]] && p tap "$c" > /dev/null
+  echo "docs: moved a document to Trash"
+done
+d=$(p observe | ref 'Open navigation drawer'); t=$(p tap "$d" | ref 'checkitem "Trash"')
+if [[ -n "$t" ]]; then
+  p tap "$t" > /dev/null; sleep 1
+  for round in 1 2 3; do
+    m=$(p observe | ref 'group "More actions for pua 테스트 문서')
+    [[ -z "$m" ]] && break
+    f=$(p tap "$m" | ref '"Delete forever"'); c=$(p tap "$f" | ref 'button "Delete forever"')
+    [[ -n "$c" ]] && p tap "$c" > /dev/null
+    sleep 1
+    echo "docs: deleted a document forever"
+  done
+fi
+
+# Contacts: the "pua 테스트 연락처" contact, out of the list and then out of Trash. Only ever one at a time, and
+# only when the selection is exactly that one contact.
+contact_selected() { [[ "$(p observe | grep -c '"1 selected"')" == "1" && "$(p observe | grep -c 'desc="Checked, Check box,pua 테스트 연락처"')" == "1" ]]; }
+p open Contacts > /dev/null
+for round in 1 2; do
+  s=$(p observe | ref 'button "Search"'); p tap "$s" > /dev/null; p type "pua 테스트 연락처" > /dev/null 2>&1
+  # The search field holds the same words: only a result row counts.
+  n=$(p observe | grep -v ' input ' | ref '"pua 테스트 연락처"')
+  [[ -z "$n" ]] && { p key back > /dev/null; p key back > /dev/null; break; }
+  p tap "$n" > /dev/null
+  m=$(p observe | ref '"More"'); [[ -z "$m" ]] && break
+  d=$(p tap "$m" | ref 'group "Delete"'); [[ -z "$d" ]] && break
+  c=$(p tap "$d" | ref 'button "Move to Trash"'); [[ -z "$c" ]] && break
+  p tap "$c" > /dev/null
+  echo "contacts: moved the test contact to Trash"
+  p open Contacts > /dev/null
+done
+p open Contacts > /dev/null
+m=$(p observe | ref 'image "More options"'); t=$(p tap "$m" | ref 'group "Trash"')
+if [[ -n "$t" ]]; then
+  p tap "$t" > /dev/null
+  for round in 1 2 3; do
+    n=$(p observe | ref 'group "pua 테스트 연락처 \|')
+    [[ -z "$n" ]] && break
+    p long-press "$n" > /dev/null
+    if ! contact_selected; then echo "contacts: selection is not exactly the test contact, stopping"; break; fi
+    del=$(p observe | ref 'button "Delete"'); p tap "$del" > /dev/null
+    if [[ "$(p observe | grep -c '"Permanently delete 1 contact?"')" != "1" ]]; then echo "contacts: unexpected dialog, stopping"; break; fi
+    c=$(p observe | grep -A3 'Permanently delete 1 contact' | ref 'button "Delete"'); p tap "$c" > /dev/null
+    sleep 1
+    echo "contacts: deleted the test contact forever"
+  done
+fi
 
 # Calendar: events created by T5 after the baseline id.
 "$ROOT/bench/calendar-check.sh" "${1:-1324}" --delete > /dev/null && echo "calendar: checked"

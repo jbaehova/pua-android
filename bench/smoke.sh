@@ -46,6 +46,7 @@ p tap C > /dev/null
 # Settings' first page has several rows with "and" in their names: none of them may be picked for that word.
 p open Settings > /dev/null
 check "a label that several elements contain is not guessed" "$(p tap and)" 'nothing is labeled exactly "and", and [0-9]+ elements contain it'
+check "nor is the one element that only contains it" "$(p tap Connected)" 'The only element containing it is "Connected devices" \(@e[0-9]+\)'
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
 check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
 check "back" "$(p key back)" 'agent screen: Display'
@@ -187,6 +188,8 @@ done
 
 # Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
+# An app that was opened here must be able to play sound again. A stored "default" is as silent as "ignore".
+check "no app is left unable to play sound" "[$(adb shell 'appops query-op PLAY_AUDIO ignore; appops query-op PLAY_AUDIO default' | tr -d '\r' | tr '\n' ' ')]" '^\[ *\]$'
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'
 check "the owner's screen kept its app" "$(focus)" "^$(sed 's/[][\\.*^$(){}+?|/]/\\&/g' <<< "$owner_before")\$"
 
