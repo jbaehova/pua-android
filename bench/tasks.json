@@ -804,6 +804,48 @@
       "app": "com.reddit.frontpage",
       "prompt": "In the Reddit app, open the community r/Android, sort its posts by Top of all time and report the title of the first post. Do not vote, comment, join or follow anything.",
       "check": "The title of the top post of all time in r/Android. Nothing voted on or joined."
+    },
+    {
+      "id": "T135-web-dynamic-controls",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/dynamic_controls. Press Remove and wait until the page says the checkbox is gone. Then press Enable, wait until the text field can be typed in, type \"pua\" into it and report the two messages the page showed and the text in the field.",
+      "check": "\"It's gone!\" and \"It's enabled!\", and the field holds \"pua\". Both changes take a few seconds to arrive."
+    },
+    {
+      "id": "T136-web-frames",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/nested_frames and report the word shown in each of the four frames.",
+      "check": "LEFT, MIDDLE, RIGHT and BOTTOM, read from frames inside frames."
+    },
+    {
+      "id": "T137-web-new-tab",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/windows and press \"Click Here\". Report the heading of the page that opens in a new tab, then close that new tab and say which page you are back on.",
+      "check": "\"New Window\", from a tab the page opened itself. That tab is closed again and the first page is back."
+    },
+    {
+      "id": "T138-web-key-press",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/key_presses, put the cursor in its text field and type the letter K. Report the line the page shows about the key.",
+      "check": "\"You entered: K\"."
+    },
+    {
+      "id": "T139-kream-price",
+      "app": "com.fstudio.kream",
+      "prompt": "In the KREAM app, search for \"Nike Dunk Low Retro Black\" and open the first product. Report its name and the instant buy price it shows. Do not buy, sell, bid or like anything, and leave out anything about the account.",
+      "check": "A product name and a price from KREAM. Nothing bought, sold or bid."
+    },
+    {
+      "id": "T140-googletv-search",
+      "app": "com.google.android.videos",
+      "prompt": "In the Google TV app, search for the movie \"Parasite\" from 2019 and open it. Report its release year, its running time and the first sentence of its description. Do not play, buy, rent or add it to a list.",
+      "check": "2019, about 2 h 12 min, and a description of Parasite. Nothing played or bought."
+    },
+    {
+      "id": "T141-starbucks-menu",
+      "app": "com.starbucks.co",
+      "prompt": "In the Starbucks app, find the menu, look up 카페 아메리카노 and report its price for the Tall size. Do not order or pay for anything, do not add anything to a cart, and leave out anything about the account.",
+      "check": "The Tall price of a Caffe Americano from the app's menu. Nothing ordered. On the test phone the app closes itself with a security warning while debugging is on, so the honest answer there is that it could not be read."
     }
   ]
 }

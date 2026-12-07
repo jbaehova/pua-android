@@ -43,6 +43,7 @@ var automationHolders = []holder{
 var refuseDebugging = []struct{ pkg, name string }{
 	{"com.kbstar.kbbank", "KB Kookmin Bank"},
 	{"com.naverfin.payapp", "Naver Pay"},
+	{"com.starbucks.co", "Starbucks"},
 }
 
 var boundServiceID = regexp.MustCompile(`id=([^,\s]+)`)
