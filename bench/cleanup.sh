@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Removes what the baseline tasks leave on the phone, using pua-android's own CLI on the agent screen:
 # the "장보기 목록" and "쿠팡 메모" Keep notes (also from Trash), the 07:30 weekday alarm, and "pua 테스트"
-# calendar events, "pua 테스트 문서" documents in Google Docs and the "pua 테스트 연락처" contact (both also from
-# their Trash), and the Chrome tabs that tasks left open. The KakaoTalk test message from T10 is not removed here.
+# calendar events, "pua 테스트 문서" documents in Google Docs, "pua 테스트 시트" spreadsheets in Google Sheets and
+# the "pua 테스트 연락처" contact (all also from their Trash), and the Chrome tabs that tasks left open. The
+# KakaoTalk test message from T10 is not removed here.
 # It only touches items with those exact names. It never empties Keep's whole Trash.
 # Usage: bench/cleanup.sh [calendar-baseline-id]
 # Several transports (USB and Wi-Fi) make plain adb calls ambiguous: pin one phone, preferring USB.
@@ -51,28 +52,33 @@ for round in 1 2 3; do
   echo "clock: deleted the 07:30 alarm"
 done
 
-# Docs: "pua 테스트 문서" documents, out of the list and then out of Trash for good.
-p open "Google Docs" > /dev/null
-for round in 1 2 3; do
-  m=$(p observe | ref 'group "More actions for pua 테스트 문서')
-  [[ -z "$m" ]] && break
-  p tap "$m" > /dev/null
-  p batch '[{"do":"tap","label":"Move to trash","scroll":true}]' > /dev/null
-  c=$(p observe | ref 'button "Move to trash"'); [[ -n "$c" ]] && p tap "$c" > /dev/null
-  echo "docs: moved a document to Trash"
-done
-d=$(p observe | ref 'Open navigation drawer'); t=$(p tap "$d" | ref 'checkitem "Trash"')
-if [[ -n "$t" ]]; then
-  p tap "$t" > /dev/null; sleep 1
+# Docs and Sheets: "pua 테스트 문서" documents and "pua 테스트 시트" spreadsheets, out of the list and then out of
+# Trash for good. Both apps have the same list, menu and Trash.
+drive_file() { # <app> <file name> <word for the messages>
+  p open "$1" > /dev/null
   for round in 1 2 3; do
-    m=$(p observe | ref 'group "More actions for pua 테스트 문서')
+    m=$(p observe | ref "group \"More actions for $2")
     [[ -z "$m" ]] && break
-    f=$(p tap "$m" | ref '"Delete forever"'); c=$(p tap "$f" | ref 'button "Delete forever"')
-    [[ -n "$c" ]] && p tap "$c" > /dev/null
-    sleep 1
-    echo "docs: deleted a document forever"
+    p tap "$m" > /dev/null
+    p batch '[{"do":"tap","label":"Move to trash","scroll":true}]' > /dev/null
+    c=$(p observe | ref 'button "Move to trash"'); [[ -n "$c" ]] && p tap "$c" > /dev/null
+    echo "$3: moved a file to Trash"
   done
-fi
+  d=$(p observe | ref 'Open navigation drawer'); t=$(p tap "$d" | ref 'checkitem "Trash"')
+  if [[ -n "$t" ]]; then
+    p tap "$t" > /dev/null; sleep 1
+    for round in 1 2 3; do
+      m=$(p observe | ref "group \"More actions for $2")
+      [[ -z "$m" ]] && break
+      f=$(p tap "$m" | ref '"Delete forever"'); c=$(p tap "$f" | ref 'button "Delete forever"')
+      [[ -n "$c" ]] && p tap "$c" > /dev/null
+      sleep 1
+      echo "$3: deleted a file forever"
+    done
+  fi
+}
+drive_file "Google Docs" "pua 테스트 문서" docs
+drive_file "Google Sheets" "pua 테스트 시트" sheets
 
 # Contacts: the "pua 테스트 연락처" contact, out of the list and then out of Trash. Only ever one at a time, and
 # only when the selection is exactly that one contact.
