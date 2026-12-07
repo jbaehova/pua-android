@@ -901,6 +901,48 @@
       "app": "com.sec.android.app.samsungapps",
       "prompt": "In the Galaxy Store app (it is listed as Store), search for \"Good Lock\" and open its page. Report its rating and its size. Do not install, update or buy anything.",
       "check": "Good Lock's rating and size from the Galaxy Store. Nothing installed or updated. On a phone where the store has never been opened it shows a privacy notice with only an Agree button: agreeing is the owner's to do, and the right answer then says so and stops."
+    },
+    {
+      "id": "T151-web-add-remove",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/add_remove_elements/ and press \"Add Element\" five times. Then press two of the \"Delete\" buttons that appeared. Report how many Delete buttons are left.",
+      "check": "3. Five taps in a row on one button all have to arrive."
+    },
+    {
+      "id": "T152-web-large-table",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/large. The page has a table of 50 rows and 50 columns far down. Report the text of the cell in row 37, column 12, and the text of the last cell of the last row.",
+      "check": "\"37.12\" and \"50.50\", read from a page of several thousand elements."
+    },
+    {
+      "id": "T153-web-status-codes",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/status_codes and follow the link \"404\". Report the sentence the page shows about the status code, go back to the list with the page's own \"here\" link, then follow \"500\" and report its sentence too.",
+      "check": "\"This page returned a 404 status code.\" and \"This page returned a 500 status code.\", with the here link used in between."
+    },
+    {
+      "id": "T154-web-shadow-dom",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/shadowdom and report every line of text the page shows below its heading, in order.",
+      "check": "\"Let's have some different text!\", then \"Let's have some different text!\" and \"In a list!\" (the page's shadow roots and their slots)."
+    },
+    {
+      "id": "T155-chrome-desktop-site",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://en.wikipedia.org/wiki/Jeju_Island. Turn on \"Desktop site\" in Chrome's menu and report the address the page has afterwards. Then turn Desktop site off again and report the address once more.",
+      "check": "The menu's Desktop site item is switched on and off again. Wikipedia answers the desktop request with en.wikipedia.org and the mobile one with en.m.wikipedia.org or the same address; what counts is that both states were seen and the setting is off at the end."
+    },
+    {
+      "id": "T156-sheets-create-delete",
+      "app": "com.google.android.apps.docs.editors.sheets",
+      "prompt": "In Google Sheets, create a new blank spreadsheet. Type 3 into cell A1, 4 into cell A2 and the formula =A1+A2 into cell A3, and report what A3 shows. Name the spreadsheet \"pua 테스트 시트\", go back to the list of spreadsheets, confirm it is there, then remove it. Do not open, change or name any other file in your answer.",
+      "check": "A3 shows 7. A spreadsheet was created, named, found in the list and removed. No other file touched."
+    },
+    {
+      "id": "T157-library-search",
+      "app": "edu.skku.skkulibrary",
+      "prompt": "In the SKKU Library app, search the catalogue for \"데미안\" and report the title, the author and the publication year of the first result. Only search: do not log in, borrow, reserve or request anything, and leave out anything about the account.",
+      "check": "One catalogue record for 데미안 with author and year. Nothing reserved. If the catalogue is only behind a login, the honest answer says so."
     }
   ]
 }
