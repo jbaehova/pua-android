@@ -345,6 +345,7 @@ final class Rpc {
                 long hold = p.optLong("holdMs", 40);
                 if (hold > 40) automation.input.press(p.getInt("x"), p.getInt("y"), d, hold);
                 else automation.input.tap(p.getInt("x"), p.getInt("y"), d);
+                if (hold <= 40 && automation.webOnScreen()) automation.input.tappedWeb(d);
                 return done;
             }
             case "double_tap": {

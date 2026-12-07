@@ -82,7 +82,8 @@ p open Clock > /dev/null
 p tap Stopwatch > /dev/null
 laps=$(p batch '[{"do":"tap","label":"Start"},{"do":"wait","timeoutMs":1000},{"do":"tap","label":"Lap"},{"do":"wait","timeoutMs":1000},{"do":"tap","label":"Lap"},{"do":"tap","label":"Stop"}]')
 check "a label goes to the button, not to a heading with the same word" "$laps" 'text "02"'
-check "a pause in a batch counts from the step before it" "$laps" 'text "00:01\.0[0-9]"'
+# The tap that starts a lap takes a few milliseconds to arrive, so a lap can read just under the second.
+check "a pause in a batch counts from the step before it" "$laps" 'text "00:0(0\.9[5-9]|1\.0[0-9])"'
 p tap Reset > /dev/null
 p tap 'World clock' > /dev/null
 p tap 'Add city' > /dev/null
@@ -179,6 +180,10 @@ if command -v python3 > /dev/null; then
   p tap "$pw" > /dev/null
   check "and a letter key pressed into it" "$(p key a)" 'password field'
   check "a number is a digit key, never a raw key code" "$(p key 26)" 'unknown key 26'
+  # A page laid out for a computer: the browser waits after each tap to see whether a second one makes it a zoom.
+  p open "http://localhost:$port/smoke-desktop.html" > /dev/null
+  desk=$(p batch '[{"do":"tap","label":"Button 1"},{"do":"tap","label":"Button 2"},{"do":"tap","label":"Button 3"},{"do":"tap","label":"Button 4"},{"do":"tap","label":"Button 5"}]')
+  check "five quick taps on a desktop page all arrive" "$(sed 's/(was.*//' <<< "$desk" | grep -oE 'hit [1-5]' | sort -u | wc -l | tr -d ' ')" '^5$'
   kill "$web_pid" 2> /dev/null; wait "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1; trap - EXIT
 else
   echo "skip  the page of our own (python3 is needed to serve it)"

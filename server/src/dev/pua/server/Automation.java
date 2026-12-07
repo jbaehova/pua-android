@@ -590,6 +590,7 @@ final class Automation {
             if (r.isEmpty() || Displays.keyguardLocked() || guard.topWindowAt(display, r.centerX(), r.centerY()) != n.getWindowId()) return false;
             guard.checkPoint(display, r.centerX(), r.centerY());
             input.tap(r.centerX(), r.centerY(), display);
+            if (webRole(n) != null) input.tappedWeb(display);
             SystemClock.sleep(200);
             n.refresh();
             return true;
@@ -638,6 +639,7 @@ final class Automation {
             actedAt = SystemClock.uptimeMillis();
             try {
                 input.press(r.centerX(), r.centerY(), displayOf(ref), longClick ? 700 : 40);
+                if (web && !longClick) input.tappedWeb(displayOf(ref));
                 return "touch";
             } catch (RpcError e) {
                 // The touch was not taken (a secure window refuses injected input). Fall through to the action.
