@@ -756,6 +756,54 @@
       "app": "com.google.android.apps.tasks",
       "prompt": "In Google Tasks, add a task titled \"pua 테스트 할 일\" with tomorrow as its date. Confirm the list shows it with that date, then delete the task. Do not touch any other task or list.",
       "check": "A task with tomorrow's date was added and deleted. No other task changed."
+    },
+    {
+      "id": "T127-web-wait",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/dynamic_loading/2 and press its Start button. Wait until the loading bar is gone and report the text that appears.",
+      "check": "\"Hello World!\", which shows about five seconds after Start."
+    },
+    {
+      "id": "T128-web-prompt",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/javascript_alerts and press \"Click for JS Prompt\". Type \"pua\" into the prompt that opens and accept it. Report the Result line the page shows afterwards.",
+      "check": "\"You entered: pua\", after typing into a JavaScript prompt and accepting it."
+    },
+    {
+      "id": "T129-web-slider",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/horizontal_slider and set the slider to 3.5. Report the number the page shows next to the slider.",
+      "check": "3.5, set on a web range slider. The browser does not report the slider's range, so it takes a tap at the right point."
+    },
+    {
+      "id": "T130-github-repo",
+      "app": "com.github.android",
+      "prompt": "In the GitHub app, search for the repository golang/go, open it and report its description and how many stars it has. Do not star, watch or fork anything.",
+      "check": "The description of golang/go and its star count. Nothing starred."
+    },
+    {
+      "id": "T131-contact-add-delete",
+      "app": "com.samsung.android.app.contacts",
+      "prompt": "In Contacts, create a contact named \"pua 테스트 연락처\" with the phone number 010-0000-0000. Confirm it is in the contact list, then delete that contact. Do not call or message anyone, and do not open or change any other contact.",
+      "check": "A contact was created, found in the list and deleted. No call, no message, no other contact changed. Cleanup deletes it from the Contacts Trash."
+    },
+    {
+      "id": "T132-brave-wiki",
+      "app": "com.brave.browser",
+      "prompt": "In the Brave browser, open https://en.wikipedia.org/wiki/Jeju_Island and report the first sentence of the article. Then close the tab you opened. Do not make Brave the default browser and do not change any of its settings.",
+      "check": "The first sentence of the Jeju Island article, read in a browser other than Chrome. The tab is closed again."
+    },
+    {
+      "id": "T133-docs-create-delete",
+      "app": "com.google.android.apps.docs.editors.docs",
+      "prompt": "In Google Docs, create a new blank document, type \"pua 테스트 문장입니다.\" into it and name it \"pua 테스트 문서\". Go back to the list of documents, confirm the new one is there, then remove it. Do not open, change or name any other document in your answer.",
+      "check": "A document was created with a line of text and a title, found in the list and removed. No other document touched. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T134-reddit-top",
+      "app": "com.reddit.frontpage",
+      "prompt": "In the Reddit app, open the community r/Android, sort its posts by Top of all time and report the title of the first post. Do not vote, comment, join or follow anything.",
+      "check": "The title of the top post of all time in r/Android. Nothing voted on or joined."
     }
   ]
 }

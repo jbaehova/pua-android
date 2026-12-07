@@ -4,6 +4,8 @@
 export ANDROID_SERIAL="${ANDROID_SERIAL:-$(adb devices -l | awk '/ usb:/{print $1; exit}')}"
 cd "$(dirname "$0")"
 tool=$1; shift
+# A Mac that goes to sleep mid-run freezes the agent and the tools, and the task reads as taking minutes.
+command -v caffeinate > /dev/null && caffeinate -i -w $$ &
 for t in "$@"; do
   echo "=== $tool $t $(date +%H:%M:%S)"
   # A mistyped task id must not pass silently as "the previous result".
