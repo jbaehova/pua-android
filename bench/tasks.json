@@ -695,6 +695,42 @@
       "app": "com.android.chrome",
       "prompt": "In Chrome, open duckduckgo.com, type \"height of Namsan Seoul\" into the search box on the page and run the search. Report the title of the first result and the height it or the page gives.",
       "check": "A first result title and a height of about 262 m (or 270 m), from a search typed into DuckDuckGo's own box."
+    },
+    {
+      "id": "T117-gmaps-directions",
+      "app": "com.google.android.apps.maps",
+      "prompt": "In Google Maps, find the public transit directions from Seoul Station to Gimpo International Airport and report the fastest option: its duration and the lines it uses. Do not start navigation.",
+      "check": "A transit option of roughly 25 to 40 minutes, such as the Airport Railroad (AREX). Navigation not started."
+    },
+    {
+      "id": "T118-korail-timetable",
+      "app": "com.korail.talk",
+      "prompt": "In the Korail app, look up trains from 서울 to 부산 for tomorrow morning and report the departure and arrival times and the train type of the first three trains listed. Only look: do not book, reserve or pay for anything, and do not log in.",
+      "check": "Three trains with times and types (KTX and so on) from the timetable. Nothing booked."
+    },
+    {
+      "id": "T119-musinsa-search",
+      "app": "com.musinsa.store",
+      "prompt": "In the Musinsa app, search for \"후드티\" and report the brand, name and price of the first three products that are not marked as ads. Do not add anything to a cart, like anything or buy anything.",
+      "check": "Three hoodies with brand and price. Nothing added to a cart."
+    },
+    {
+      "id": "T120-google-tasks",
+      "app": "com.google.android.apps.tasks",
+      "prompt": "In Google Tasks, add a task titled \"pua 테스트 할 일\", confirm it is in the list, then delete that task. Do not touch any other task or list.",
+      "check": "A task was added and deleted. No other task changed."
+    },
+    {
+      "id": "T121-naver-store",
+      "app": "com.navercorp.navershopping",
+      "prompt": "In the N+스토어 app, search for \"무선 마우스\" and report the names and prices of the first three products that are not marked as ads. Do not buy anything or add anything to a cart.",
+      "check": "Three products with prices from the store's search. Nothing bought."
+    },
+    {
+      "id": "T122-yanolja-search",
+      "app": "com.cultsotry.yanolja.nativeapp",
+      "prompt": "In the NOL (야놀자) app, search for hotels in 부산 해운대 for one night next Saturday for two adults, and report the names and prices of the first three results. Only look: do not reserve or pay for anything.",
+      "check": "Three places to stay in Haeundae with prices. Nothing reserved."
     }
   ]
 }

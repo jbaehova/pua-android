@@ -144,7 +144,7 @@ Web pages are read as text. A paragraph is one line with its links marked inline
 The limits are enforced by the phone-side server on every tap, text entry and app launch. The agent has no tool to change them.
 
 - **Banking, payment, wallet, password and authenticator apps are blocked.** The agent cannot open them, and their screens show no content.
-- **Payment, order and transfer buttons need you.** This also holds for taps by coordinates.
+- **Payment, order, booking and transfer buttons need you.** Buying, booking a ticket or a room, calling a taxi: the agent is told to ask you. This also holds for taps by coordinates.
 - **Messages go only to chats you allow.** Send buttons and Enter in messaging apps work only in chats you list.
 - **Password fields refuse text**, and one-time codes are masked when the screen is read.
 

@@ -22,8 +22,12 @@ final class Policy {
 
     /** Buttons that pay, buy, order or move money. Matched against a button's whole label. */
     private static final Pattern RISKY = Pattern.compile(
-            "^(.{0,12}(결제|구매|주문하기|주문 하기|송금|이체|입금|충전하기|후원하기|바로구매|구매하기|결제하기)"
-                    + "|(pay|pay now|buy|buy now|place order|purchase|checkout|check out|confirm payment|send money|transfer|subscribe|donate)( \\S+)?)$",
+            // Paying and ordering, and what commits the owner without a payment step: booking a ticket or a room,
+            // calling a taxi. Words that only name a section ("예약 탭", "예약내역") do not end in one of these.
+            "^(.{0,12}(결제|구매|주문하기|주문 하기|송금|이체|입금|충전하기|후원하기|바로구매|구매하기|결제하기"
+                    + "|예매|예매하기|예약하기|예약 하기|바로예약|바로 예약|예약 확정|호출하기|택시 호출|배달 주문)"
+                    + "|(pay|pay now|buy|buy now|place order|order now|purchase|checkout|check out|confirm payment|send money"
+                    + "|transfer|subscribe|donate|book now|reserve now|request ride)( \\S+)?)$",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern SEND = Pattern.compile("^(send|전송|보내기|send message|메시지 보내기)$", Pattern.CASE_INSENSITIVE);
@@ -72,7 +76,7 @@ final class Policy {
         }
         String l = label == null ? "" : label.trim().replaceAll("\\s+", " ");
         if (!allowRisky && !l.isEmpty() && RISKY.matcher(l).matches()) {
-            throw new RpcError("needs_owner", "\"" + l + "\" looks like a payment, order or money transfer. Ask the owner to do this step on the phone");
+            throw new RpcError("needs_owner", "\"" + l + "\" looks like a payment, order, booking or money transfer. Ask the owner to do this step on the phone");
         }
         if (isMessaging(pkg) && SEND.matcher(l).matches() && !sendAllowedIn(textsOnScreen)) {
             throw new RpcError("needs_owner", "sending messages is only allowed in chats the owner listed in pua-android's config. Ask the owner to send it");

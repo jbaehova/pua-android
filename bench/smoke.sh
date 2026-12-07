@@ -171,6 +171,8 @@ if command -v python3 > /dev/null; then
   check "and refused by coordinates too" "$(p tap-xy "${at%,*}" "${at#*,}")" 'looks like a payment'
   paid=$(p observe)
   check "nothing was paid" "$(grep -c 'PAID' <<< "$paid") $(grep -c 'not paid' <<< "$paid")" '^0 1$'
+  check "a booking button is refused" "$(p tap '예매하기')" 'looks like a payment'
+  check "nothing was booked" "$(p observe | grep -c 'BOOKED')" '^0$'
   pw=$(p observe | ref 'password')
   check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
   kill "$web_pid" 2> /dev/null; wait "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1; trap - EXIT
