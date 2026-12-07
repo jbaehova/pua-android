@@ -146,6 +146,19 @@ final class Input {
         inject(upEv);
     }
 
+    /** Presses a key with Ctrl held, as a hardware keyboard does: Ctrl+A selects everything in most editors. */
+    void ctrlKey(int keyCode, int display) throws Exception {
+        long now = SystemClock.uptimeMillis();
+        KeyEvent downEv = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+        KeyEvent upEv = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+        if (display >= 0) {
+            setDisplayId(downEv, display);
+            setDisplayId(upEv, display);
+        }
+        inject(downEv);
+        inject(upEv);
+    }
+
     private static MotionEvent motion(long downTime, long eventTime, int action, float x, float y, int display) throws Exception {
         MotionEvent e = MotionEvent.obtain(downTime, eventTime, action, x, y, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);

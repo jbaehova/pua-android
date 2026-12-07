@@ -157,8 +157,8 @@ func clipLine(s string, max int) string {
 	return s
 }
 
-// quote writes s as a JSON string the way JavaScript's JSON.stringify does: only quotes, backslashes and control
-// characters are escaped, so Korean text and characters such as < and & stay readable.
+// quote writes s as a JSON string the way JavaScript's JSON.stringify does: only quotes, backslashes and line
+// breaks are escaped, so Korean text and characters such as < and & stay readable.
 func quote(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 2)
@@ -169,10 +169,6 @@ func quote(s string) string {
 			b.WriteString(`\"`)
 		case '\\':
 			b.WriteString(`\\`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
 		case '\n':
 			b.WriteString(`\n`)
 		case '\r':
@@ -180,9 +176,9 @@ func quote(s string) string {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if r < 0x20 {
-				fmt.Fprintf(&b, `\u%04x`, r)
-			} else {
+			// Other control characters say nothing to a reader: an editor's own markers, as Google Docs
+			// puts at the start of a document.
+			if r >= 0x20 {
 				b.WriteRune(r)
 			}
 		}
