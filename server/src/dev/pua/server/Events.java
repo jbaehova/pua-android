@@ -129,44 +129,74 @@ final class Events {
     }
 
     /**
-     * Whether the display keeps changing at a steady pace in one or two places and nowhere else: a running
-     * stopwatch, a countdown, a blinking element. Such a screen never goes quiet, and waiting longer shows nothing
-     * new. Loading content is different: it comes in bursts, from many elements, or with window transitions.
+     * Whether the display keeps changing at a steady pace in a few places and nowhere else: a running stopwatch, a
+     * countdown, a blinking element. Such a screen never goes quiet, and waiting longer shows nothing new. Loading
+     * content is different: it comes in bursts, from many elements, or with window transitions.
      *
-     * Where a text is among what changes (a clock's digits), half a second of it is enough. Without one it must
-     * go on for a full second: a row that slides out of a list, or a notice that slides in, changes at the same
-     * steady pace while it moves, and a read in the middle of that shows a screen that is not there any more.
+     * Where a text is among what changes (a clock's digits), half a second of it in one or two places is enough.
+     * Without one it must go on for a full second: a row that slides out of a list, or a notice that slides in,
+     * changes at the same steady pace while it moves, and a read in the middle of that shows a screen that is
+     * not there any more. Over that second up to three places may keep changing, and a few single changes from
+     * elsewhere do not count against it (a page drawn with Compose ticks from several nodes at once).
      */
     private boolean ticking(int display, long now) {
         return ticking(display, now, TICK_WINDOW_MS, true) || ticking(display, now, TICK_LONG_WINDOW_MS, false);
     }
 
-    private boolean ticking(int display, long now, long window, boolean needsText) {
+    private boolean ticking(int display, long now, long window, boolean quick) {
         long[] at = new long[ringAt.length];
+        long[] keys = new long[ringAt.length];
         int count = 0;
-        long k1 = 0, k2 = 0;
         boolean text = false;
         synchronized (ringAt) {
             for (int n = 0; n < ringAt.length; n++) {
                 int i = (ringNext + n) % ringAt.length; // oldest first
                 if (ringAt[i] == 0 || ringAt[i] < now - window) continue;
                 if (display >= 0 && ringDisplay[i] != display && ringDisplay[i] != -1) continue;
-                long k = ringKey[i];
-                if (k == TRANSITION) return false;
+                if (ringKey[i] == TRANSITION) return false;
                 text |= ringText[i];
-                if (k1 == 0 || k == k1) k1 = k;
-                else if (k2 == 0 || k == k2) k2 = k;
-                else return false;
+                keys[count] = ringKey[i];
                 at[count++] = ringAt[i];
             }
         }
-        if (count < 4 || now - at[0] < window / 2 || (needsText && !text)) return false;
+        if (count < 4) return false;
+        // How many places change again and again, and how many changes came from places that changed only once
+        // or twice.
+        int places = 0, steady = 0, stray = 0;
+        for (int i = 0; i < count; i++) {
+            int same = 0;
+            boolean first = true;
+            for (int j = 0; j < count; j++) {
+                if (keys[j] != keys[i]) continue;
+                same++;
+                if (j < i) first = false;
+            }
+            if (first) places++;
+            if (same >= 3) {
+                if (first) steady++;
+            } else {
+                stray++;
+            }
+        }
+        if (quick) {
+            if (!text || places > 2 || now - at[0] < window / 2) return false;
+        } else {
+            if (steady == 0 || steady > 3 || stray * 4 > count || now - at[0] < window * 3 / 4) return false;
+        }
+        // Changes that arrive together are one beat. The beats must come at an even pace up to now.
         long[] gaps = new long[count];
-        for (int i = 1; i < count; i++) gaps[i - 1] = at[i] - at[i - 1];
-        gaps[count - 1] = now - at[count - 1];
-        java.util.Arrays.sort(gaps);
-        long median = Math.max(gaps[count / 2], 10);
-        return gaps[count - 1] <= 4 * median;
+        int beats = 0;
+        long last = at[0];
+        for (int i = 1; i < count; i++) {
+            if (at[i] - last < 20) continue;
+            gaps[beats++] = at[i] - last;
+            last = at[i];
+        }
+        gaps[beats++] = now - last;
+        if (beats < (quick ? 4 : 6)) return false;
+        java.util.Arrays.sort(gaps, 0, beats);
+        long median = Math.max(gaps[beats / 2], 10);
+        return gaps[beats - 1] <= 4 * median;
     }
 
     // ------------------------------------------------------------------ settle
