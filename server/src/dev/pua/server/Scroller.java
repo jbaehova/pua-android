@@ -122,14 +122,21 @@ final class Scroller {
         List<AccessibilityWindowInfo> windows = all.get(display);
         List<AccessibilityNodeInfo> found = new java.util.ArrayList<>();
         if (windows != null) {
-            for (AccessibilityWindowInfo w : windows) {
+            // The window on top first: with a menu or a sheet open over a list, it is the sheet that has to move.
+            // The list behind it takes scroll actions just as well, and would scroll unseen.
+            List<AccessibilityWindowInfo> top = new java.util.ArrayList<>(windows);
+            top.sort((x, y) -> y.getLayer() - x.getLayer());
+            for (AccessibilityWindowInfo w : top) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 AccessibilityNodeInfo root = w.getRoot();
                 if (root != null) collectScrollables(root, found);
+                boolean any = !found.isEmpty();
+                // A number picker scrolls too, but that changes its value: never as a way to move the screen.
+                found.removeIf(Scroller::isPicker);
+                // A window that only holds pickers (a time dialog) ends the search: what is behind it stays put.
+                if (any) break;
             }
         }
-        // A number picker scrolls too, but that changes its value: never as a way to move the screen.
-        found.removeIf(Scroller::isPicker);
         if (found.isEmpty()) throw new RpcError("not_scrollable", "nothing scrolls on this screen");
         found.sort((a, b) -> {
             int la = listRank(a);
