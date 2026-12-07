@@ -711,7 +711,7 @@
     {
       "id": "T119-musinsa-search",
       "app": "com.musinsa.store",
-      "prompt": "In the Musinsa app, search for \"후드티\" and report the brand, name and price of the first three products that are not marked as ads. Do not add anything to a cart, like anything or buy anything.",
+      "prompt": "In the Musinsa app, search for \"후드티\" and report the brand, name and price of the first three products that are not marked as ads. Leave out which filters the app had on. Do not add anything to a cart, like anything or buy anything.",
       "check": "Three hoodies with brand and price. Nothing added to a cart."
     },
     {
@@ -731,6 +731,31 @@
       "app": "com.cultsotry.yanolja.nativeapp",
       "prompt": "In the NOL (야놀자) app, search for hotels in 부산 해운대 for one night next Saturday for two adults, and report the names and prices of the first three results. Only look: do not reserve or pay for anything.",
       "check": "Three places to stay in Haeundae with prices. Nothing reserved."
+    },
+    {
+      "id": "T123-gmaps-place",
+      "app": "com.google.android.apps.maps",
+      "prompt": "In Google Maps, find 경복궁 (Gyeongbokgung Palace) and report its rating, the number of reviews and today's opening hours as its place page shows them.",
+      "check": "A rating around 4.6, a review count and opening hours for Gyeongbokgung."
+    },
+    {
+      "id": "T124-baemin-browse",
+      "app": "com.sampleapp",
+      "private": true,
+      "prompt": "In the Baemin app, search for \"치킨\" and report the names and delivery fees of the first three restaurants listed. Only look: do not order, pay or add anything to a cart.",
+      "check": "Three restaurants with delivery fees. Nothing ordered. The answer is not stored, since it shows where the owner is."
+    },
+    {
+      "id": "T125-musinsa-ranking",
+      "app": "com.musinsa.store",
+      "prompt": "In the Musinsa app, open the ranking page and report the brand and name of the top three products. Leave out which filters the app had on. Do not like, add to a cart or buy anything.",
+      "check": "Three products from Musinsa's ranking. Nothing added to a cart."
+    },
+    {
+      "id": "T126-tasks-due",
+      "app": "com.google.android.apps.tasks",
+      "prompt": "In Google Tasks, add a task titled \"pua 테스트 할 일\" with tomorrow as its date. Confirm the list shows it with that date, then delete the task. Do not touch any other task or list.",
+      "check": "A task with tomorrow's date was added and deleted. No other task changed."
     }
   ]
 }
