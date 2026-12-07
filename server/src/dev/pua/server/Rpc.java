@@ -34,6 +34,8 @@ final class Rpc {
             "com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.microsoft.emmx",
             "com.brave.browser", "com.naver.whale", "com.opera.browser", "com.duckduckgo.mobile.android"));
     private static final long LOADING_WAIT_MS = 3000;
+    /** A screen with no more elements than this, right after an app was opened, is taken for its splash. */
+    private static final int SPLASH_ELEMENTS = 1;
     private static final long WEB_QUIET_MS = 450;
     private static final long WEB_FIRST_EVENT_MS = 600;
     private static final long OPEN_TIMEOUT_MS = 6000;
@@ -95,6 +97,8 @@ final class Rpc {
         boolean web;
         /** A link into an app (a search, a place) shows its window first and its results a moment later. */
         boolean loading;
+        /** Set for open: the app may still be starting when its window is there. */
+        boolean opened;
         /** The element a tap went to, and the ref mark from before it (see Automation.refMark). 0 when not a tap. */
         int tapped;
         int refMark;
@@ -244,6 +248,22 @@ final class Rpc {
             again.put("settledMs", s.optLong("settledMs") + 300 + again.optLong("settledMs"));
             s = again;
         }
+        if (d.opened && elements(s) <= SPLASH_ELEMENTS) {
+            // An app that has just started shows its window before it has drawn anything (a splash). Reading it now
+            // gives an empty screen, so wait for it to fill, but for no more than three seconds in all: some
+            // splashes animate without end, and some first screens really are that bare.
+            long begun = automation.events.now();
+            long budget = 3000;
+            while (elements(s) <= SPLASH_ELEMENTS) {
+                long left = budget - (automation.events.now() - begun);
+                if (left < 200) break;
+                automation.events.settle(d.display, automation.events.now(), TRANSITION_QUIET_MS, TRANSITION_QUIET_MS, Math.min(800, left), left);
+                left = Math.max(200, budget - (automation.events.now() - begun));
+                JSONObject again = settled(d.display, automation.events.now(), Math.min(left, 600), d.web);
+                again.put("settledMs", s.optLong("settledMs") + (automation.events.now() - begun));
+                s = again;
+            }
+        }
         if (d.web && d.timeoutMs > 0 && pageNotThereYet(s)) {
             // A tap on a link went to a new page, and the browser shows an empty web view until it has it. Wait
             // for the page the same way an opened link is waited for.
@@ -258,6 +278,17 @@ final class Rpc {
             s.put(k, d.info.get(k));
         }
         return s;
+    }
+
+    /** How many elements a read holds, over all its windows. */
+    private static int elements(JSONObject screen) {
+        JSONArray windows = screen.optJSONArray("windows");
+        int count = 0;
+        for (int i = 0; windows != null && i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes != null) count += nodes.length();
+        }
+        return count;
     }
 
     /** Whether a read shows a browser's empty web view and no element of a web page. */
@@ -357,6 +388,7 @@ final class Rpc {
                 int d = display(p, true);
                 Done done = new Done(d, automation.events.now());
                 done.timeoutMs = OPEN_TIMEOUT_MS;
+                done.opened = true;
                 JSONObject r = displays.open(p.getString("target"), d);
                 String pkg = r.optString("package", "");
                 String link = p.getString("target").trim().toLowerCase(java.util.Locale.ROOT);
