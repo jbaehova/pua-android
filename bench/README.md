@@ -1,6 +1,6 @@
-# Baseline harness
+# Benchmark harness
 
-Phase 0 harness that runs the same phone tasks through existing tools, with Claude Code in headless mode as the agent, and records what each run costs.
+Runs phone tasks through pua-android or another tool, with Claude Code in headless mode as the agent, and records what each run costs. `smoke.sh` checks pua-android itself against a phone without a model.
 
 ## What it measures
 
@@ -24,7 +24,9 @@ Raw streams go to `results/raw/<tool>/`. One summary line per run is appended to
 
 ## Tasks
 
-`tasks.json` holds the shared preamble, six system app tasks (T1 to T6), and the Korean app and map tasks (T7 to T17). Task 4 uses Google Keep because Samsung Notes is not installed on the test phone. Tasks marked `private` read the owner's own messages, so their answers are not stored.
+`tasks.json` holds the shared preamble and 115 tasks. T1 to T6 are the six everyday tasks in system apps that the comparison with other tools uses. The rest were added one kind at a time to find what breaks: Korean apps and maps, settings that are changed and put back, sliders, drags, pickers, web pages and forms, long pages, links from one app to another, and tasks that carry something from one app to the next. Task 4 uses Google Keep because Samsung Notes is not installed on the test phone. Tasks marked `private` have answers that hold the owner's own data or someone's name, so their answers are not stored.
+
+A task that changes a setting says to put back what it found, and the batch commands check the real setting afterwards. Tasks never raise a volume. Tasks that create an alarm are not run on a locked phone without someone watching: a failed delete rings in the morning.
 
 Checking and cleanup (run `cleanup.sh` after any batch that creates things, or the next run finds them):
 
@@ -41,6 +43,7 @@ node run.mjs mobile-mcp T6-calculator
 ./batch.sh agent-device T6-calculator T3-dark-mode T2-timer T5-calendar T1-alarm T4-note
 ./repeat.sh pua-android 3              # the six tasks, three rounds, with cleanup after each round
 ./cleanup.sh                           # after any run that creates an alarm, note or event
+./smoke.sh                             # scripted checks through the CLI, no model: under a minute
 node tools.mjs mcp/pua-android.json    # tool definitions and their size
 node summarize.mjs                     # table of results/runs.jsonl
 ```

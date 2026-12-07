@@ -15,7 +15,7 @@ Tools that let an agent drive a phone already exist. pua-android is built to mak
 - **No accessibility permission.** There is no accessibility service to enable, and the ones you already run keep running. Tools based on `uiautomator` switch them off while they read the screen.
 - **No keyboard switch.** Korean and other languages are typed as they are, with your own keyboard left in place.
 - **No Node or Python on the computer.** pua-android is one binary. The only other thing it needs is `adb`.
-- **No giving up your screen.** Apps the agent opens run on a hidden background display, muted. You keep using the phone, and the agent can keep working while the phone is locked. If the screen is off, pua-android turns it on at the lock screen for as long as the agent works, and off again afterwards.
+- **No giving up your screen.** Apps the agent opens run on a hidden background display, muted. You keep using the phone, and most things also work while it is locked. If the screen is off, pua-android turns it on at the lock screen for as long as the agent works and off again afterwards: nothing is unlocked, but you will see the screen light up.
 
 ## Install
 
@@ -181,7 +181,7 @@ Six everyday tasks in system apps (alarm, timer, dark mode, a note with Korean t
 
 Method: measured in December 2026 on a Galaxy S25 (One UI 9, Android 17), with Claude Code in headless mode on Opus at high effort as the agent and the same six tasks for every tool. The other tools (mobile-mcp 1.0.21, agent-device 0.21.46) were run once per task. pua-android v0.1.4 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. In the second round the alarm task started with the first round's alarm still on the phone, which cost it three extra calls. Much of the gap comes from doing less per task: actions answer with only what changed, several steps go in one call, and alarms, timers and calendar events open already filled in. Tasks, harness and run summaries are in [`bench/`](bench/).
 
-A wider set of 46 tasks covers settings, clocks, notes, sliders, reordering by drag, date and time pickers, web pages and web forms, maps, shopping, video, tasks that carry something from one app to another, and a message to the owner's own chat. One round with v0.1.14: 46 of 46 succeeded, in 795 s, 248 model calls and 2.8M input tokens. Two tool calls failed on the way (a ref that had gone stale after a page change) and the agent recovered from both. The six tasks above took 75 s and 25 model calls in that round.
+A wider set of 46 tasks covers settings, clocks, notes, sliders, reordering by drag, date and time pickers, web pages and web forms, maps, shopping, video, tasks that carry something from one app to another, and a message to the owner's own chat. One round with v0.1.14: 46 of 46 succeeded, in 795 s, 248 model calls and 2.8M input tokens. Two tool calls failed on the way (a ref that had gone stale after a page change) and the agent recovered from both. The six tasks above took 75 s and 25 model calls in that round. The set has since grown to 115 tasks, each run as it was added.
 
 These are small samples on one phone. Run the harness on yours and open an issue with what you see. `bench/smoke.sh` checks an install against a phone in under a minute, without a model.
 
@@ -189,7 +189,8 @@ These are small samples on one phone. Run the harness on yours and open an issue
 
 - Some banking and payment apps refuse to start while USB or wireless debugging is on. This applies to every adb-based tool, and `doctor` lists the ones it knows about.
 - Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium). `doctor` finds them.
-- While the phone is locked, three things do not work: taps by coordinates, buttons in web pages (Chrome only reacts to a real touch, and Android drops touches on a locked phone), and typing text that has no keys (Korean, emoji) into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements of apps, links in web pages (opened by their address) and ASCII text work. pua-android tells the agent when a step may not have taken.
+- A locked phone takes no touches, so gestures by coordinates and drags are refused there, buttons in web pages may not react (Chrome only reacts to a real touch), and a long press goes in a way some apps handle differently. Text that has no keys (Korean, emoji) cannot be typed into apps that only accept pasted text, because Android blocks the clipboard on a locked phone. Actions on elements of apps, links in web pages (opened by their address) and ASCII text work. pua-android tells the agent when a step could not be done or may not have taken. On the test phone, 8 of 9 tasks passed with the phone asleep and locked; the ninth needed Korean text.
+- While the agent works on a locked phone, the lock screen is lit, and on the test phone the PIN prompt came up now and then. Why is not understood yet. Unlock the phone if that bothers you.
 - Web pages do not say whether their checkboxes and radio buttons are on, and often not what they are called: Chrome only reports that to a screen reader. pua-android tells the agent, which then looks at a screenshot.
 - What the agent searches for goes into your own app histories.
 - Screens without an accessibility tree (maps, games, some web views) are read from screenshots, which costs more tokens.
