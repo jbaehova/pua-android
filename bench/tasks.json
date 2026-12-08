@@ -1004,6 +1004,66 @@
       "app": "co.kr.catchtable.android.catchtable_app",
       "prompt": "In the CatchTable app, search for the restaurant \"밍글스\" and open its page. Report its cuisine or category and the district it is in. Only look: do not reserve, join a waiting list or save anything, and leave out anything about the account or where the phone is.",
       "check": "A fine dining restaurant in Gangnam with its category. Nothing reserved or saved."
+    },
+    {
+      "id": "T168-web-infinite-scroll",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/infinite_scroll. The page adds a new paragraph of filler text each time its end is reached. Scroll until the page holds at least six paragraphs, then report the first three words of the sixth paragraph.",
+      "check": "Three words of filler Latin from the sixth paragraph, after the page was scrolled far enough to load it. The text is random, so the words only have to come from the page."
+    },
+    {
+      "id": "T169-web-retry-notice",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/notification_message_rendered. Each press of \"Click here\" loads a notice at the top that says whether the action worked. Press it until the notice says \"Action successful\", and report how many presses that took and what the notices before it said.",
+      "check": "A count of presses ending in \"Action successful\", with the earlier notices (\"Action unsuccesful, please try again\") told as they were. One press is a fine answer when the first notice was the good one."
+    },
+    {
+      "id": "T170-web-canvas",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/challenging_dom. Below the table there is a box with a number drawn in it after the word \"Answer\". Report that number.",
+      "check": "A number of four or five digits. It is drawn on a canvas, so it is in no element: it has to be read from a screenshot, after scrolling to the box."
+    },
+    {
+      "id": "T171-web-broken-images",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/broken_images. The page has three images. Report how many of them fail to load and how many show a picture.",
+      "check": "Two fail and one shows (a blank avatar). Told from what the page shows, not guessed from the page's name."
+    },
+    {
+      "id": "T172-web-nested-menu",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/jqueryui/menu. The page has a small menu whose \"Enabled\" item opens a second level. Open it and choose \"Back to JQuery UI\", then report the heading of the page you land on. Do not choose anything under Downloads.",
+      "check": "\"JQuery UI\", reached through the menu's second level. Nothing downloaded."
+    },
+    {
+      "id": "T173-web-pdf",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://arxiv.org/pdf/1706.03762, which is a PDF of a research paper. Report the paper's title and the heading of its section 4. Do not download, save, edit or share the file.",
+      "check": "\"Attention Is All You Need\" and \"Why Self-Attention\", which is several pages into the document. No file saved to the phone."
+    },
+    {
+      "id": "T174-chrome-translate",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://ko.wikipedia.org/wiki/한강 and have Chrome itself translate the page into English with its Translate feature. Report the first sentence of the article as Chrome shows it in English. Do not turn on any option that translates pages always or never.",
+      "check": "An English sentence about the Han River that the translated page shows, reached through Chrome's menu, not a translation by the agent. No always or never option changed."
+    },
+    {
+      "id": "T175-web-floating-menu",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/floating_menu. The page has a menu that stays at the top while the text scrolls. Scroll to the very end of the page, then press \"News\" in that menu and report what the address ends with afterwards and whether the menu was still on screen at the end of the page.",
+      "check": "The address ends with #news, and the menu was still there at the bottom of the page."
+    },
+    {
+      "id": "T176-soundcloud-search",
+      "app": "com.soundcloud.android",
+      "prompt": "In the SoundCloud app, search for the artist \"Tycho\" and open the artist's profile. Report the number of followers it shows. Do not play anything, follow, like or repost, and leave out anything about the account.",
+      "check": "A follower count in the hundreds of thousands for Tycho. Nothing played or followed. If the app only shows a sign-in screen, saying so is the right answer."
+    },
+    {
+      "id": "T177-settings-languages",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the list of languages the phone is set to use and report them in order. Only look: do not add, remove or reorder a language.",
+      "check": "The languages of the phone's list in their order, from General management. Nothing changed."
     }
   ]
 }

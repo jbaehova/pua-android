@@ -85,6 +85,8 @@ type stepResult struct {
 	Via     string `json:"via"`
 	TextVia string `json:"textVia"`
 	Error   string `json:"error"`
+	// Moved is set for a scroll step: whether anything moved.
+	Moved *bool `json:"moved"`
 }
 
 // appTips are short notes about apps whose layout hides something agents are often asked for. They are added to
@@ -469,6 +471,14 @@ func (s *Session) Batch(steps []map[string]any, display string) (Result, error) 
 		}
 		if st.OK && st.Via == "web_action" {
 			notes = append(notes, fmt.Sprintf("step %d went in without a touch, as the phone is locked, and web pages often ignore that", st.Step))
+		}
+	}
+	// Several scrolls in a row are how an agent goes to the end of a page, and on a web page the elements read the
+	// same wherever the view is: say where the scrolling stopped moving anything.
+	for _, st := range r.Steps {
+		if st.OK && strings.HasPrefix(st.Do, "scroll") && st.Moved != nil && !*st.Moved {
+			notes = append(notes, fmt.Sprintf("the scroll of step %d moved nothing: the end was reached before it", st.Step))
+			break
 		}
 	}
 	if len(notes) > 0 {

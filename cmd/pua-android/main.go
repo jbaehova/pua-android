@@ -45,7 +45,7 @@ Commands:
   type <ref|label> <text>      Append text to a field
   set-text <ref|label> <text>  Replace the text of a field
   scroll [down|up] [<ref>]     Scroll an element, or the screen
-  key <name>                   back, enter, delete, tab, search, escape; home and recents on --main
+  key <name>                   back, enter, delete, tab, search, escape, page_end, page_top; home and recents on --main
   tap-xy <x> <y>               Tap at coordinates
   swipe <x1> <y1> <x2> <y2>    Swipe between two points
   drag <x1> <y1> <x2> <y2>     Hold, then move: reorders rows and moves things

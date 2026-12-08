@@ -186,6 +186,19 @@ func TestBatchReportsWhereItStopped(t *testing.T) {
 	mustContain(t, r.Text, `Stopped at step 2 of 3 (tap): nothing labeled "Go" is on screen. Steps before it ran.`)
 }
 
+func TestBatchSaysWhereScrollingReachedTheEnd(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"batch": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"steps":[` +
+			`{"step":1,"do":"scroll","ok":true,"moved":true},{"step":2,"do":"scroll","ok":true,"moved":false},{"step":3,"do":"scroll","ok":true,"moved":false}]}`,
+	})
+	down := map[string]any{"do": "scroll", "direction": "down"}
+	r, err := s.Batch([]map[string]any{down, down, down}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Ran 3 steps. (the scroll of step 2 moved nothing: the end was reached before it)")
+}
+
 // Lists recycle their row views, so a ref seen on the first screen can carry another row after a scroll.
 // Reading several screens must still show the new rows.
 func TestObservePagesKeepsRecycledRows(t *testing.T) {

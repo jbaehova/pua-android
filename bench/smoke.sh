@@ -185,6 +185,11 @@ p scroll up > /dev/null
 page_ref=$(p observe | ref ' web ')
 p scroll up > /dev/null; p scroll up > /dev/null
 check "scrolling up at the top does not reload the page" "$(p observe | ref ' web ')" "^${page_ref}\$"
+# The keyboard's End key goes to the end of a long page in one step, where many scrolls would be needed.
+p key page_end > /dev/null
+check "a key goes to the end of a page at once" "$(p scroll down)" 'nothing moved'
+p key page_top > /dev/null
+check "and one goes back to its top" "$(p observe | ref ' web ')" "^${page_ref}\$"
 
 # A page of our own, served from this computer: typing into a web form, a web button, and the owner's limits
 # (a payment button and a password field must be refused, by element and by coordinates).

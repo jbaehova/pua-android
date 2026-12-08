@@ -64,6 +64,12 @@ final class Rpc {
         KEYS.put("space", KeyEvent.KEYCODE_SPACE);
         KEYS.put("page_up", KeyEvent.KEYCODE_PAGE_UP);
         KEYS.put("page_down", KeyEvent.KEYCODE_PAGE_DOWN);
+        // The keyboard's Home and End: the top and the end of a web page, or of the line in a text field. Not
+        // "home", which is the phone's home button.
+        KEYS.put("page_top", KeyEvent.KEYCODE_MOVE_HOME);
+        KEYS.put("page_end", KeyEvent.KEYCODE_MOVE_END);
+        KEYS.put("move_home", KeyEvent.KEYCODE_MOVE_HOME);
+        KEYS.put("move_end", KeyEvent.KEYCODE_MOVE_END);
     }
 
     private final Automation automation;
