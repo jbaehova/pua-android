@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -429,4 +430,27 @@ func TestObserveLeavesOutTheScreenshotOfABlockedApp(t *testing.T) {
 		t.Error("an image came back")
 	}
 	mustContain(t, r.Text, `"Save"`, "(No screenshot: com.example.bank is on that screen and is blocked for agents, so no screenshot is taken.)")
+}
+
+func TestObservePagesReadsOnWhenTheViewHoldsMoreThanOneRead(t *testing.T) {
+	// A page at its end, with a table in view that is longer than one read lists: nothing scrolls any more.
+	var nodes []string
+	nodes = append(nodes, `{"ref":1,"depth":0,"role":"WebView","flags":"s","x":540,"y":1000,"w":1080,"h":2000}`)
+	for i := 0; i < 30; i++ {
+		text := fmt.Sprintf("cell %02d ", i) + strings.Repeat("x", 990)
+		b, _ := json.Marshal(map[string]any{"ref": 10 + i, "depth": 1, "role": "TextView", "text": text, "web": true, "brk": true, "x": 500, "y": 100 + i*50, "w": 900, "h": 40})
+		nodes = append(nodes, string(b))
+	}
+	screenJSON := `"windows":[` + window(strings.Join(nodes, ",")) + `]`
+	s, _ := newSession(t, map[string]string{
+		"observe": `{` + screenJSON + `,"pages":[],"reachedEnd":true}`,
+	})
+	r, err := s.ObservePages("", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "cell 00 ", "--- the same view, read on (1) ---", "--- the same view, read on (2) ---", "cell 29 ", "(end of the screen's content)")
+	if strings.Count(r.Text, "cell 05 ") != 1 {
+		t.Errorf("a cell that was already listed was listed again")
+	}
 }

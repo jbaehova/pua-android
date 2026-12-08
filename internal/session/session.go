@@ -313,6 +313,43 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 			}
 		}
 	}
+	// A view can hold more than one read lists: a wide table, or the end of a long page, where nothing scrolls
+	// any more. What is left of it is read on from where the last read stopped, without a scroll.
+	for chunk := 1; chunk <= more-len(r.Pages); chunk++ {
+		wrote := false
+		for _, w := range last.Windows {
+			if w.Type != "app" {
+				continue
+			}
+			screen.MarkWeb(w.Nodes)
+			var fresh []screen.Node
+			for _, n := range w.Nodes {
+				if n.Web && !seen[key(n)] {
+					fresh = append(fresh, n)
+				}
+			}
+			fresh, _, below := screen.PageWindowOf(w.Nodes, fresh, screen.WebBudget)
+			if len(fresh) == 0 {
+				continue
+			}
+			if !wrote {
+				fmt.Fprintf(&b, "\n--- the same view, read on (%d) ---", chunk)
+				wrote = true
+			}
+			for _, n := range fresh {
+				seen[key(n)] = true
+			}
+			for _, l := range screen.Lines(fresh, s.Coords) {
+				b.WriteString("\n" + l)
+			}
+			if below > 0 && chunk == more-len(r.Pages) {
+				fmt.Fprintf(&b, "\n(The page goes on: %d elements further down are left out. observe with more again reads on.)", below)
+			}
+		}
+		if !wrote {
+			break
+		}
+	}
 	if r.ReachedEnd {
 		b.WriteString("\n(end of the screen's content)")
 	}

@@ -11,6 +11,7 @@ The first release measured with a second agent. All 176 tasks were run through C
 
 - The tools that only look (observe, wait, apps) say so to the agent's host. Codex asks its user before every tool that does not, so reading the screen no longer needs a yes each time. The tools that act still do. The README says how to allow them, under Approvals.
 - The release you run is reported to the agent's host, and each release page says what changed.
+- The instructions agents read say that `open` takes a web address directly. Codex used to open the browser and type the address into its bar: on seventeen tasks run before and after, it went from 525 s to 449 s.
 - `setup --print` is a real preview: it changes nothing and no longer starts the helper on the phone. `setup --serial ID` puts the chosen phone into the entry it adds, and an old entry that points at another binary is named.
 
 **Fixed, found by the review**
@@ -24,6 +25,7 @@ The first release measured with a second agent. All 176 tasks were run through C
 - After the phone side restarted, a call was run again with refs from before.
 - A label such as "Remove | Alice" took the first row that starts with Remove. It goes to the row that reads that way.
 - A batch step with a parameter missing hid the steps that had already run.
+- A view that held more than one read lists (a wide table, the end of a long page) could not be read to its end, because nothing scrolled any more. `observe` with `more` now reads on through it. The task that showed it went from 62 s and 13 model calls to 28 s and 6 with Codex.
 - `wifi --off` said it had turned wireless debugging off without asking the phone.
 - The screen cache of the command line tool was readable by other users of the computer.
 
