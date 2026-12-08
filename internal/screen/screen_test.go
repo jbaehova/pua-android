@@ -546,3 +546,74 @@ func TestGolden(t *testing.T) {
 		t.Errorf("only %d golden cases read", count)
 	}
 }
+
+func TestALongTextIsListedWholeInSeveralLines(t *testing.T) {
+	sentence := "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor. "
+	para := strings.TrimSpace(strings.Repeat(sentence, 5)) // about 390 characters
+	long := strings.TrimSpace(strings.Repeat(sentence, 20)) // about 1,560 characters, no line break
+	nodes := []Node{
+		{Ref: 1, Role: "WebView", Flags: "s", Y: 1000, W: 1080, H: 2000},
+		{Ref: 2, Depth: 1, Role: "TextView", Text: "\n" + para + "\n" + para + " Second.\n" + para + " Third.", Web: true, Y: 500, W: 900, H: 600},
+		{Ref: 3, Depth: 1, Role: "TextView", Text: long, Web: true, Break: true, Y: 1500, W: 900, H: 600},
+		{Ref: 4, Depth: 1, Role: "TextView", Text: "Short.", Web: true, Break: true, Y: 1900, W: 900, H: 40},
+	}
+	lines := render(nodes, false)
+	var got []string
+	for _, l := range lines {
+		got = append(got, l.text)
+	}
+	text := strings.Join(got, "\n")
+	if strings.Contains(text, `…"`) {
+		t.Fatalf("a text within the limit was cut:\n%s", text)
+	}
+	// Three paragraphs are three lines of the same element, and each ends where the paragraph does.
+	if n := strings.Count(text, `@e2 text "Lorem`); n != 3 {
+		t.Fatalf("want 3 lines for the three paragraphs, got %d:\n%s", n, text)
+	}
+	mustHave := []string{`tempor. Second."`, `tempor. Third."`, `@e4 text "Short."`}
+	for _, want := range mustHave {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	// One long paragraph is cut at the ends of sentences, and nothing of it is lost.
+	var rejoined []string
+	for _, l := range lines {
+		if l.ref == 3 {
+			if !strings.HasSuffix(l.text, `tempor."`) {
+				t.Errorf("a piece does not end with a sentence: %s", l.text)
+			}
+			piece := strings.TrimSuffix(strings.TrimPrefix(l.text, `@e3 text "`), `"`)
+			// Every piece after the first says that it goes on from the line before.
+			if (len(rejoined) > 0) != strings.HasPrefix(piece, "…") {
+				t.Errorf("piece %d starts wrong: %.20s", len(rejoined)+1, piece)
+			}
+			rejoined = append(rejoined, strings.TrimPrefix(piece, "…"))
+		}
+	}
+	if len(rejoined) < 2 || strings.Join(rejoined, " ") != long {
+		t.Errorf("the long paragraph came back as %d pieces that do not add up to it", len(rejoined))
+	}
+
+	// Outside a web page the same holds, up to LongTextLimit.
+	huge := strings.TrimSpace(strings.Repeat(sentence, 100))
+	native := render([]Node{{Ref: 9, Role: "TextView", Text: huge}}, false)
+	total := 0
+	for _, l := range native {
+		total += len(l.text)
+	}
+	last := native[len(native)-1].text
+	if total < LongTextLimit || total > LongTextLimit+40*len(native) || !strings.HasSuffix(last, `…"`) {
+		t.Errorf("a text past the limit: %d characters in %d lines, ending %q", total, len(native), last[len(last)-12:])
+	}
+
+	// A change in such a text is one change, with all its lines.
+	changed := append([]Node(nil), nodes...)
+	changed[2].Text = long + " And more."
+	prev := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "p", Nodes: nodes}}}
+	next := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "p", Nodes: changed}}}
+	diff, _ := Diff(prev, next, Options{AgentDisplay: 2})
+	if strings.Count(diff, "~ @e3") != 1 || !strings.Contains(diff, "And more.") || strings.Contains(diff, "@e2") {
+		t.Errorf("diff of a long text that grew:\n%s", diff)
+	}
+}

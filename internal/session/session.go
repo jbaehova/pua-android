@@ -564,6 +564,9 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 	at := ""
 	if a.X != nil && a.Y != nil {
 		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
+		if (kind == "swipe" || kind == "drag") && a.X2 != nil && a.Y2 != nil {
+			at = fmt.Sprintf(" from %d,%d to %d,%d", *a.X, *a.Y, *a.X2, *a.Y2)
+		}
 	}
 	for _, e := range []struct{ ref, key, word string }{{a.Ref, "ref", " from "}, {a.Ref2, "ref2", " to "}} {
 		if e.ref == "" || kind == "scroll" {

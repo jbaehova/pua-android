@@ -360,6 +360,8 @@ type line struct {
 	ref   int
 	depth int
 	text  string
+	// more is set on the second and later lines of one long text.
+	more bool
 }
 
 // proseLimit is how long a line of joined web text may get before it ends at the next end of a sentence. At
@@ -401,6 +403,65 @@ type segment struct {
 	first  Node
 	prose  string
 	pieces int
+	// own is set for a line of a long text that was split: it is written as it is and shares its line with nothing.
+	own bool
+}
+
+// LongTextLimit is about how many characters of one long text outside a web page are listed. On a web page the
+// page's own budget is the limit.
+const LongTextLimit = 4000
+
+// whole returns a plain text that is too long for one line as several: one for each paragraph of the text, and a
+// long paragraph in pieces that end with a sentence, each piece after the first starting with "…" to say that it
+// goes on from the line before. A text cut at its first 500 characters has no other way to be read. It returns
+// nil for anything else, and stops with "…" at about max characters.
+func whole(n Node, max int) []string {
+	if role(n.Role) != "text" || strings.ContainsAny(n.Flags, "cle") || n.Hint != "" || (n.Text != "" && n.Desc != "" && n.Desc != n.Text) {
+		return nil
+	}
+	label := labelOf(n)
+	limit := labelLimit("text", n.Flags)
+	if len(label) <= limit || len([]rune(clip(label, 1<<30))) <= limit {
+		return nil
+	}
+	var out []string
+	used := 0
+	for _, para := range strings.FieldsFunc(label, func(r rune) bool { return r == '\n' || r == '\r' || r == 0x2028 || r == 0x2029 }) {
+		rest := []rune(clip(para, 1<<30))
+		for goesOn := ""; len(rest) > 0; goesOn = "…" {
+			cut := len(rest)
+			if cut > 2*proseLimit {
+				cut = 0
+				// The first end of a sentence past the limit, or else the last space before twice the limit.
+				for i := proseLimit; i < 2*proseLimit; i++ {
+					if (rest[i-1] == '.' || rest[i-1] == '?' || rest[i-1] == '!') && rest[i] == ' ' {
+						cut = i
+						break
+					}
+				}
+				for i := 2 * proseLimit; cut == 0 && i > proseLimit; i-- {
+					if rest[i] == ' ' {
+						cut = i
+					}
+				}
+				if cut == 0 {
+					cut = 2 * proseLimit
+				}
+			}
+			if used+cut > max {
+				if max > used {
+					out = append(out, goesOn+string(rest[:max-used])+"…")
+				} else if len(out) > 0 {
+					out[len(out)-1] += "…"
+				}
+				return out
+			}
+			out = append(out, goesOn+strings.TrimSpace(string(rest[:cut])))
+			used += cut
+			rest = []rune(strings.TrimSpace(string(rest[cut:])))
+		}
+	}
+	return out
 }
 
 // render turns a window's elements into lines. What only repeats its surroundings is left out (see shown).
@@ -432,7 +493,13 @@ func render(nodes []Node, coords bool) []line {
 	for i := 0; i < len(list); {
 		n := list[i]
 		if kinds[i] == 0 {
-			segments = append(segments, segment{first: n})
+			if parts := whole(n, LongTextLimit); parts != nil && !coords {
+				for _, part := range parts {
+					segments = append(segments, segment{first: n, prose: part, own: true})
+				}
+			} else {
+				segments = append(segments, segment{first: n})
+			}
 			i++
 			continue
 		}
@@ -452,6 +519,14 @@ func render(nodes []Node, coords bool) []line {
 		}
 		for k := i; k < j; k++ {
 			c := list[k]
+			if parts := whole(c, WebBudget); parts != nil && kinds[k] == 't' {
+				flush()
+				for _, part := range parts {
+					segments = append(segments, segment{first: c, prose: part, own: true})
+				}
+				sentenceEnd = false
+				continue
+			}
 			word := clip(labelOf(c), labelLimit(role(c.Role), c.Flags))
 			if length >= 2*proseLimit || (length >= proseLimit && sentenceEnd) {
 				flush()
@@ -477,8 +552,14 @@ func render(nodes []Node, coords bool) []line {
 	var out []line
 	for i := 0; i < len(segments); {
 		s := segments[i]
+		if s.own {
+			more := i > 0 && segments[i-1].own && segments[i-1].first.Ref == s.first.Ref
+			out = append(out, line{s.first.Ref, indent(s.first), "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(s.prose), more})
+			i++
+			continue
+		}
 		if s.prose == "" {
-			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: NodeLine(s.first, coords)})
 			i++
 			continue
 		}
@@ -486,7 +567,7 @@ func render(nodes []Node, coords bool) []line {
 		j := i + 1
 		for packable(s.prose) && j < len(segments) {
 			next := segments[j]
-			if !packable(next.prose) || next.first.Depth != s.first.Depth || len([]rune(text))+len([]rune(next.prose)) > packLimit {
+			if next.own || !packable(next.prose) || next.first.Depth != s.first.Depth || len([]rune(text))+len([]rune(next.prose)) > packLimit {
 				break
 			}
 			text += " | " + next.prose
@@ -495,9 +576,9 @@ func render(nodes []Node, coords bool) []line {
 		}
 		if pieces == 1 {
 			// One piece alone is an ordinary element.
-			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: NodeLine(s.first, coords)})
 		} else {
-			out = append(out, line{s.first.Ref, indent(s.first), "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(text)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(text)})
 		}
 		i = j
 	}
@@ -809,10 +890,16 @@ func linesOf(windows []*Window, coords bool) lineSet {
 	ls := lineSet{line: map[int]string{}}
 	for _, w := range windows {
 		for _, l := range render(w.Nodes, coords) {
-			if _, seen := ls.line[l.ref]; !seen {
+			old, seen := ls.line[l.ref]
+			if !seen {
 				ls.order = append(ls.order, l.ref)
 			}
-			ls.line[l.ref] = l.text
+			if seen && l.more {
+				// A long text is several lines under one ref.
+				ls.line[l.ref] = old + "\n" + l.text
+			} else {
+				ls.line[l.ref] = l.text
+			}
 		}
 	}
 	return ls
