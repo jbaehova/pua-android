@@ -48,6 +48,8 @@ type Window struct {
 // Snapshot is one read of one or all displays.
 type Snapshot struct {
 	Windows []Window `json:"windows"`
+	// WithOwner lists apps that left the agent screen for the owner's: handed over, or taken by the owner.
+	WithOwner []string `json:"withOwner,omitempty"`
 }
 
 // Options control how snapshots are rendered.

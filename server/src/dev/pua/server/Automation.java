@@ -255,6 +255,7 @@ final class Automation {
         readingWeb = false;
         sawWeb = hadWeb;
         JSONArray windows = new JSONArray();
+        java.util.Set<String> withOwner = new java.util.LinkedHashSet<>();
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         int visited = 0;
         for (int i = 0; i < all.size(); i++) {
@@ -273,8 +274,10 @@ final class Automation {
                         .put("active", w.isActive());
                 JSONArray nodes = new JSONArray();
                 if (displayId != 0 && movedToOwner.contains(pkg)) {
-                    // Handed to the owner. The accessibility window list keeps naming the old display for a
-                    // moved task, so leave it out of the agent screen until the agent opens the app again.
+                    // Handed to the owner, or taken by them. The accessibility window list keeps naming the old
+                    // display for a moved task, so leave it out of the agent screen until the agent opens the
+                    // app again.
+                    withOwner.add(pkg);
                     continue;
                 }
                 if (Policy.isBlocked(pkg)) {
@@ -287,7 +290,9 @@ final class Automation {
                 windows.put(win);
             }
         }
-        return new JSONObject().put("windows", windows).put("visited", visited);
+        JSONObject screen = new JSONObject().put("windows", windows).put("visited", visited);
+        if (!withOwner.isEmpty()) screen.put("withOwner", new JSONArray(withOwner));
+        return screen;
     }
 
     private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out) throws JSONException {
@@ -448,6 +453,7 @@ final class Automation {
         long start = SystemClock.uptimeMillis();
         while (true) {
             JSONObject screen = observe(display);
+            searched = screen;
             int best = -1;
             int bestScore = 0;
             String bestLabel = null;
@@ -523,6 +529,38 @@ final class Automation {
         }
     }
 
+    /** The screen the last label search looked at. */
+    private volatile JSONObject searched;
+
+    /**
+     * What can be tapped on the screen the last label search looked at, by name. A search that scrolled and found
+     * nothing uses it to say what it passed: the next call can then name the right one.
+     */
+    java.util.Set<String> searchedLabels() {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        JSONObject screen = searched;
+        JSONArray windows = screen == null ? null : screen.optJSONArray("windows");
+        if (windows == null) return names;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            boolean[] tappable = new boolean[64];
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.optJSONObject(j);
+                int depth = Math.min(n.optInt("depth"), tappable.length - 1);
+                boolean inTappable = false;
+                for (int d = 0; d < depth; d++) inTappable |= tappable[d];
+                tappable[depth] = n.optString("flags", "").contains("c");
+                for (int d = depth + 1; d < tappable.length; d++) tappable[d] = false;
+                if (!tappable[depth] && !inTappable) continue;
+                String v = squash(n.optString("text", ""));
+                if (v.isEmpty()) v = squash(n.optString("desc", ""));
+                if (!v.isEmpty()) names.add(v.length() > 40 ? v.substring(0, 40) + "…" : v);
+            }
+        }
+        return names;
+    }
+
     /** Text with every run of whitespace (also no-break and thin spaces) made one space, and trimmed. */
     private static String squash(String s) {
         return s.replaceAll("[\\s\\u00a0\\u2000-\\u200b\\u202f\\u3000\\ufeff]+", " ").trim();
@@ -536,6 +574,13 @@ final class Automation {
         if (e == null) throw new RpcError("unknown_ref", "@e" + ref + " was never shown. Call observe first");
         if (!e.node.refresh() || !e.node.isVisibleToUser()) {
             throw new RpcError("stale_ref", "@e" + ref + " is no longer on screen");
+        }
+        // An app that went to the owner's screen keeps its elements alive, and an action on one of them would
+        // happen in front of the owner, in the app they are using.
+        String pkg = str(e.node.getPackageName());
+        if (e.display != 0 && movedToOwner.contains(pkg)) {
+            throw new RpcError("with_owner", "@e" + ref + " belongs to " + pkg + ", which is on the owner's screen now. "
+                    + "Opening the app again brings it back to the agent screen");
         }
         return e.node;
     }

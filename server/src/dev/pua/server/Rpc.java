@@ -28,6 +28,8 @@ final class Rpc {
     private static final long LABEL_TIMEOUT_MS = 3000;
     private static final int MAX_STEPS = 30;
     private static final int MAX_FIND_SCROLLS = 12;
+    /** How many of the elements a failed search scrolled past it names. */
+    private static final int MAX_PASSED_NAMES = 12;
     private static final long SETTLE_TIMEOUT_MS = 3000;
     // Chrome hands over what changed on a page in batches, a few hundred milliseconds after the fact.
     private static final java.util.Set<String> BROWSERS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -177,6 +179,8 @@ final class Rpc {
                 return new JSONObject().put("node", n.toString()).put("extras", extras)
                         .put("state", String.valueOf(n.getStateDescription())).put("tooltip", String.valueOf(n.getTooltipText()));
             }
+            case "debug_scrollables":
+                return new JSONObject().put("candidates", automation.scroller.describeCandidates(display(p, true)));
             case "debug_tree":
                 return new JSONObject().put("tree", automation.rawTree(display(p, true)));
             case "debug_borrow":
@@ -571,6 +575,9 @@ final class Rpc {
             if (!scroll || !("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
             if ("label_near".equals(e.code)) near = e.getMessage();
         }
+        // What can be tapped further down and was not on the screen at the start, in the order it came by.
+        java.util.Set<String> atStart = automation.searchedLabels();
+        java.util.Set<String> passed = new java.util.LinkedHashSet<>();
         int scrolled = 0;
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
             long since = automation.events.now();
@@ -584,6 +591,9 @@ final class Rpc {
                 if (near == null && "label_near".equals(e.code)) near = e.getMessage();
             }
             if (!moved) break;
+            for (String name : automation.searchedLabels()) {
+                if (!atStart.contains(name)) passed.add(name);
+            }
         }
         // Not there. A search must not leave the screen somewhere else: go back up as far as it went down.
         for (int i = 0; i < scrolled; i++) {
@@ -596,6 +606,16 @@ final class Rpc {
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
         }
         String where = "also after scrolling down " + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started";
+        // An agent that guessed the name ("Remove" for "Move to trash") gets the names it could have asked for.
+        if (!passed.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            int shown = 0;
+            for (String name : passed) {
+                if (shown++ == MAX_PASSED_NAMES) break;
+                names.append(shown == 1 ? "" : ", ").append('"').append(name).append('"');
+            }
+            where += ". Further down it passed " + names + (passed.size() > MAX_PASSED_NAMES ? " and " + (passed.size() - MAX_PASSED_NAMES) + " more" : "");
+        }
         if (near != null) throw new RpcError("label_near", near + ". Nothing with exactly that label was found, " + where);
         throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, " + where);
     }

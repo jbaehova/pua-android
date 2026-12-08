@@ -274,9 +274,20 @@ final class Displays {
             // The owner is using this app on their own screen. Their sound comes first: an app that stays silent
             // in the owner's hands is worse than a sound from the agent screen.
             if (mutedAudio.containsKey(pkg) && ownerUses.add(pkg)) muter.execute(() -> unmute(pkg));
+            // It may also have left the agent screen: the owner tapped its icon, or a link in another app, and
+            // the phone moved its task to where they are. Looked up at most once a second, off this thread.
+            Long checked = agentApps.get(pkg);
+            long now = SystemClock.uptimeMillis();
+            if (checked != null && now - checked > 1000 && !Automation.movedToOwner.contains(pkg)) {
+                agentApps.put(pkg, now);
+                muter.execute(() -> {
+                    if (!released && onlyOnOwnerScreen(pkg)) Automation.movedToOwner.add(pkg);
+                });
+            }
             return;
         }
         if (agent == null || display != agentId()) return;
+        if (!NEVER_MUTED.contains(pkg)) agentApps.putIfAbsent(pkg, 0L);
         if (mutedAudio.containsKey(pkg) || NEVER_MUTED.contains(pkg) || ownerUses.contains(pkg)) return;
         muter.execute(() -> {
             try {
@@ -285,6 +296,40 @@ final class Displays {
                 System.out.println("mute failed: " + t);
             }
         });
+    }
+
+    /** Apps that showed a window on the agent screen, with when each was last looked up after showing on the owner's. */
+    private final java.util.Map<String, Long> agentApps = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Whether an app has a task on the owner's screen and none on the agent screen: the owner took it. The
+     * accessibility window list goes on naming the agent screen for such a task, so the task list is asked.
+     */
+    private boolean onlyOnOwnerScreen(String pkg) {
+        try {
+            int id = agentId();
+            if (id < 0) return false;
+            boolean onMain = false;
+            int display = -1;
+            boolean top = false;
+            for (String line : exec("am", "stack", "list").split("\n")) {
+                Matcher m = ROOT_TASK.matcher(line);
+                if (m.find()) {
+                    display = Integer.parseInt(m.group(2));
+                    top = true;
+                    continue;
+                }
+                Matcher t = TASK.matcher(line);
+                if (!t.find() || !top) continue;
+                top = false;
+                if (!pkg.equals(t.group(2))) continue;
+                if (display == id) return false;
+                if (display == 0) onMain = true;
+            }
+            return onMain;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private final java.util.concurrent.ExecutorService muter = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {

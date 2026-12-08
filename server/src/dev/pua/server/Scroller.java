@@ -118,6 +118,42 @@ final class Scroller {
      * other scrollable containers such as a CoordinatorLayout, larger ones first, until one scrolls.
      */
     boolean scrollScreen(int display, boolean forward) throws RpcError {
+        List<AccessibilityNodeInfo> found = candidates(display);
+        int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        boolean nudged = false;
+        for (AccessibilityNodeInfo n : found) {
+            // Some containers (One UI's CoordinatorLayout reports itself as a ScrollView) accept the action and
+            // move nothing, so check that the content changed before settling on one. Others move a little and
+            // show nothing new (an outer container folding its header): then the next one is tried as well.
+            String before = signature(n);
+            String words = words(n);
+            if (!n.performAction(action)) continue;
+            if (!changed(n, before, moveTimeout(n))) continue;
+            if (!words(n).equals(words)) return true;
+            nudged = true;
+        }
+        if (nudged) return true;
+        // No scroll action moved anything. Web pages often ignore them, so try a swipe on the best candidate.
+        return swipeScroll(found.get(0), forward, display);
+    }
+
+    /** For looking into a scroll that went wrong: what scrollScreen would try on this screen, in its order. */
+    org.json.JSONArray describeCandidates(int display) throws Exception {
+        org.json.JSONArray out = new org.json.JSONArray();
+        for (AccessibilityNodeInfo n : candidates(display)) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            boolean forward = false;
+            for (AccessibilityNodeInfo.AccessibilityAction x : n.getActionList()) forward |= x.getId() == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+            out.put(new org.json.JSONObject().put("class", String.valueOf(n.getClassName())).put("bounds", r.toShortString())
+                    .put("rank", listRank(n)).put("forward", forward).put("web", String.valueOf(webRole(n)))
+                    .put("text", String.valueOf(n.getText())).put("desc", String.valueOf(n.getContentDescription())));
+        }
+        return out;
+    }
+
+    /** What can move the screen, the likeliest first: lists before other containers, larger before smaller. */
+    private List<AccessibilityNodeInfo> candidates(int display) throws RpcError {
         SparseArray<List<AccessibilityWindowInfo>> all = a.ua.getWindowsOnAllDisplays();
         List<AccessibilityWindowInfo> windows = all.get(display);
         List<AccessibilityNodeInfo> found = new java.util.ArrayList<>();
@@ -144,22 +180,7 @@ final class Scroller {
             if (la != lb) return la - lb;
             return Long.compare(area(b), area(a));
         });
-        int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-        boolean nudged = false;
-        for (AccessibilityNodeInfo n : found) {
-            // Some containers (One UI's CoordinatorLayout reports itself as a ScrollView) accept the action and
-            // move nothing, so check that the content changed before settling on one. Others move a little and
-            // show nothing new (an outer container folding its header): then the next one is tried as well.
-            String before = signature(n);
-            String words = words(n);
-            if (!n.performAction(action)) continue;
-            if (!changed(n, before, moveTimeout(n))) continue;
-            if (!words(n).equals(words)) return true;
-            nudged = true;
-        }
-        if (nudged) return true;
-        // No scroll action moved anything. Web pages often ignore them, so try a swipe on the best candidate.
-        return swipeScroll(found.get(0), forward, display);
+        return found;
     }
 
     /** Waits for a node's content to differ from a signature taken before an action. */

@@ -50,6 +50,7 @@ check "nor is the one element that only contains it" "$(p tap Connected)" 'The o
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
 check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
 check "back" "$(p key back)" 'agent screen: Display'
+check "a search that scrolled and found nothing names what it passed" "$(p tap 'zzz no such label' --scroll)" 'was found, also after scrolling down to the end\. The screen is back where it started\. Further down it passed "'
 check "several screens in one read" "$(p observe --more 1)" 'scrolled down \(1\).*|back where it started'
 check "unknown settings page opens Settings" "$(p open settings:nosuchpage)" 'There is no direct page settings:nosuchpage'
 check "unknown app names the problem" "$(p open zzz-no-such-app)" 'no installed app matches'

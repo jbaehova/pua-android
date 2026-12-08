@@ -117,6 +117,12 @@ func TestObserveSaysWhenTheAgentScreenIsEmpty(t *testing.T) {
 	mustContain(t, r.Text, "The agent screen is empty")
 }
 
+func TestObserveSaysWhenTheOwnerHasTheApp(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"observe": `{"windows":[],"withOwner":["com.android.chrome"]}`})
+	r, _ := s.Observe("agent", false)
+	mustContain(t, r.Text, "The agent screen is empty: com.android.chrome is on the owner's screen now", "can take it away from them")
+}
+
 func TestActAnswersWithOnlyWhatChanged(t *testing.T) {
 	s, f := newSession(t, map[string]string{
 		"observe": `{"windows":[` + window(nodeSave+","+nodeEmpty) + `]}`,

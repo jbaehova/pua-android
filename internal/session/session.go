@@ -162,6 +162,16 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	return Result{Text: preface + timing + "\n" + body}
 }
 
+// emptyAgentScreen says that nothing is on the agent screen, and where its app went when the owner has it.
+func emptyAgentScreen(withOwner []string) string {
+	if len(withOwner) == 0 {
+		return "The agent screen is empty. Use open to start an app on it."
+	}
+	return fmt.Sprintf("The agent screen is empty: %s is on the owner's screen now, where the owner has it. "+
+		"Opening it again can take it away from them, so do that only when the task cannot go on without it, and say so in your answer.",
+		strings.Join(withOwner, ", "))
+}
+
 func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 	display = disp(display)
 	var snap screen.Snapshot
@@ -186,7 +196,7 @@ func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 		}
 	}
 	if display == "agent" && len(snap.Windows) == 0 {
-		text = "The agent screen is empty. Use open to start an app on it."
+		text = emptyAgentScreen(snap.WithOwner)
 	}
 	result := Result{Text: text}
 	if screenshot {
