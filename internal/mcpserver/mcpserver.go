@@ -198,6 +198,9 @@ type tool struct {
 	description string
 	schema      json.RawMessage
 	call        func(h *handler, args json.RawMessage) *mcp.CallToolResult
+	// readOnly is set for tools that only look. Agents ask their user before a tool that may change something,
+	// and some ask for every tool that does not say which kind it is.
+	readOnly bool
 }
 
 func tools() []tool {
@@ -206,8 +209,9 @@ func tools() []tool {
 			name: "observe",
 			description: "Read a screen as elements with refs like @e12. Set screenshot for an image too (for maps, games, images). " +
 				"Set more to also scroll down and read that many more screens in the same call (lists, articles, chats).",
-			schema: objectSchema(displayProp + `,"screenshot":{"type":"boolean"},"more":{"type":"integer","description":"1 to 5"}`),
-			call:   callObserve,
+			schema:   objectSchema(displayProp + `,"screenshot":{"type":"boolean"},"more":{"type":"integer","description":"1 to 5"}`),
+			call:     callObserve,
+			readOnly: true,
 		},
 		{
 			name: "open",
@@ -260,8 +264,9 @@ func tools() []tool {
 			name: "wait",
 			description: "Wait until text appears on screen, or disappears with gone. Text inside input fields does not count. Default timeout 10000 ms. " +
 				"Without text, pause for timeoutMs (at most 10000).",
-			schema: objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":` + intProp + `,` + displayProp),
-			call:   callWait,
+			schema:   objectSchema(`"text":{"type":"string"},"gone":{"type":"boolean"},"timeoutMs":` + intProp + `,` + displayProp),
+			call:     callWait,
+			readOnly: true,
 		},
 		{
 			name: "handoff",
@@ -275,8 +280,18 @@ func tools() []tool {
 			description: "List installed apps that open with open.",
 			schema:      objectSchema(""),
 			call:        func(h *handler, _ json.RawMessage) *mcp.CallToolResult { return h.run(phoneSession.Apps) },
+			readOnly:    true,
 		},
 	}
+}
+
+// annotations says what kind of tool t is. The ones that act are left at the protocol's defaults: they may change
+// things, and what they touch is outside this program.
+func annotations(t tool) *mcp.ToolAnnotations {
+	if !t.readOnly {
+		return &mcp.ToolAnnotations{}
+	}
+	return &mcp.ToolAnnotations{ReadOnlyHint: true}
 }
 
 func newServer(h *handler) *mcp.Server {
@@ -287,7 +302,7 @@ func newServer(h *handler) *mcp.Server {
 	for _, t := range tools() {
 		call := t.call
 		server.AddTool(
-			&mcp.Tool{Name: t.name, Description: t.description, InputSchema: t.schema},
+			&mcp.Tool{Name: t.name, Description: t.description, InputSchema: t.schema, Annotations: annotations(t)},
 			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return call(h, req.Params.Arguments), nil
 			},

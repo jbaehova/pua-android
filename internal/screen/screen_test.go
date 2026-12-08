@@ -549,7 +549,7 @@ func TestGolden(t *testing.T) {
 
 func TestALongTextIsListedWholeInSeveralLines(t *testing.T) {
 	sentence := "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor. "
-	para := strings.TrimSpace(strings.Repeat(sentence, 5)) // about 390 characters
+	para := strings.TrimSpace(strings.Repeat(sentence, 5))  // about 390 characters
 	long := strings.TrimSpace(strings.Repeat(sentence, 20)) // about 1,560 characters, no line break
 	nodes := []Node{
 		{Ref: 1, Role: "WebView", Flags: "s", Y: 1000, W: 1080, H: 2000},
