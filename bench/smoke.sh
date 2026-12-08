@@ -24,6 +24,11 @@ focus() {
   adb shell dumpsys window displays 2>/dev/null | tr -d '\r' |
     awk '/mDisplayId=/ { own = ($0 ~ /mDisplayId=0( |$)/) } own && /mCurrentFocus=/ { sub(/.* u0 /, ""); sub(/}.*/, ""); print; exit }'
 }
+# The id of the task of package $1 on the owner's own screen, or nothing.
+owner_task() {
+  adb shell am stack list 2> /dev/null | tr -d '\r' |
+    awk -v pkg="$1/" '/^RootTask id=/ { id = ($0 ~ /displayId=0 /) ? substr($2, 4) : "" } id != "" && index($0, pkg) { print id; exit }'
+}
 media() { adb shell cmd media_session volume --stream 3 --get 2>/dev/null | grep -oE 'volume is [0-9]+' | tr -d '\r'; }
 
 # Touches are dropped on a locked phone, so a good half of these checks would fail for that reason alone.
@@ -41,6 +46,29 @@ out=$(p batch '[{"do":"tap","label":"C"},{"do":"tap","label":"2"},{"do":"tap","l
 check "batch of taps by label" "$out" 'Ran 5 steps'
 check "calculator shows the result" "$(p observe)" 'input "5 Calculation result"'
 p tap C > /dev/null
+
+# The owner opens the app the agent is in: Android moves it to their screen, and the agent is told so instead of
+# reading it as its own. Only from the home screen, the one state of the owner's screen this check can put back,
+# and only when they have no Calculator of their own open, which Android would bring up instead of moving ours.
+calc=com.sec.android.app.popupcalculator
+if [[ $owner_before == com.sec.android.app.launcher/* && -z $(owner_task "$calc") ]]; then
+  five=$(p observe | ref 'button "5"')
+  adb shell am start --display 0 -n "$calc/.Calculator" > /dev/null 2>&1
+  sleep 2
+  check "an app the owner opened is theirs, and the read says so" "$(p observe)" "$calc is on the owner's screen now"
+  check "a ref from before it left is refused" "$(p tap "$five")" '^error: '
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+  moved=$(owner_task "$calc"); [[ -n $moved ]] && adb shell am stack remove "$moved" > /dev/null 2>&1
+  check "opened again, it starts on the agent screen" "$(p open Calculator)" 'agent screen: Calculator'
+  check "and the owner's screen stays on home" "$(focus)" '^com\.sec\.android\.app\.launcher/'
+else
+  echo "skip  the owner opening the agent's app (their screen is not on home, or has a Calculator of its own)"
+fi
+
+# The batch runner leaves a phone alone that has locked or gone to sleep. The state is given, not made: locking the
+# phone for a check would need its owner to unlock it again.
+out=$(PHONE_STATE_FOR_TEST='mWakefulness=Asleep isKeyguardShowing=true' "$ROOT/bench/batch.sh" pua-android T1 2>&1)
+check "a batch stops before its first task on a locked phone" "$out" '^stopped before T1: the phone is locked, asleep or not connected'
 
 # Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
 # Settings' first page has several rows with "and" in their names: none of them may be picked for that word.
@@ -146,6 +174,11 @@ check "web headings are named" "$web" 'heading "Seoul"'
 check "web text carries its links inline" "$web" 'text ".*\{@e[0-9]+ capital\}'
 check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5000)" 'Capital city'
 check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
+# A menu over the page: both can scroll, and the one on top is the one a screen scroll moves.
+p tap 'Customize and control Google Chrome' > /dev/null
+out=$(p scroll down)
+check "a screen scroll moves the menu on top, not the page behind it" "$(grep -c 'app_menu_list' <<< "$out") $(grep -c 'group "New tab"' <<< "$out")" '^1 0$'
+p key back > /dev/null
 check "web page scrolls" "$(p scroll down)" 'Did scroll'
 # Scrolling up at the top must not drag the page down, which reloads it ("pull to refresh").
 p scroll up > /dev/null

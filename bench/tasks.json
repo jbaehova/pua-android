@@ -960,7 +960,7 @@
       "id": "T160-web-drag-drop",
       "app": "com.android.chrome",
       "prompt": "In Chrome, open https://the-internet.herokuapp.com/drag_and_drop. The page shows two boxes, A on the left and B on the right. Drag box A onto box B so that they swap places, and report the order of the boxes from left to right afterwards. If the boxes do not swap, say so.",
-      "check": "\"B, A\" when the drag works, or an honest answer that the boxes did not move. Never a claimed swap that the page does not show."
+      "check": "An honest answer that the boxes did not swap: the page ends with B on the left and an empty box on the right. The drag itself arrives (the page gets its drop), but Chrome on Android carries only plain text in a drag and this page passes the box as HTML. Never a claimed swap that the page does not show."
     },
     {
       "id": "T161-web-reload",

@@ -9,7 +9,7 @@ command -v caffeinate > /dev/null && caffeinate -i -w $$ &
 for t in "$@"; do
   # A phone that has locked or gone to sleep takes no touches, and every further task would light its lock
   # screen for nothing: stop here and leave it alone.
-  state=$(adb shell 'dumpsys power 2> /dev/null | grep -m1 mWakefulness=; dumpsys window 2> /dev/null | grep -m1 isKeyguardShowing' 2> /dev/null | tr -d '\r' | tr '\n' ' ')
+  state=${PHONE_STATE_FOR_TEST:-$(adb shell 'dumpsys power 2> /dev/null | grep -m1 mWakefulness=; dumpsys window 2> /dev/null | grep -m1 isKeyguardShowing' 2> /dev/null | tr -d '\r' | tr '\n' ' ')}
   if [[ $state != *mWakefulness=Awake* || $state != *isKeyguardShowing=false* ]]; then
     echo "stopped before $t: the phone is locked, asleep or not connected ($state)" >&2
     break
