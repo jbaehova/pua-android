@@ -416,7 +416,8 @@ const LongTextLimit = 4000
 // goes on from the line before. A text cut at its first 500 characters has no other way to be read. It returns
 // nil for anything else, and stops with "…" at about max characters.
 func whole(n Node, max int) []string {
-	if role(n.Role) != "text" || strings.ContainsAny(n.Flags, "cle") || n.Hint != "" || (n.Text != "" && n.Desc != "" && n.Desc != n.Text) {
+	// Only a text that is nothing but text: a state (selected, disabled) is said on the element's own line.
+	if role(n.Role) != "text" || n.Flags != "" || n.Hint != "" || (n.Text != "" && n.Desc != "" && n.Desc != n.Text) {
 		return nil
 	}
 	label := labelOf(n)

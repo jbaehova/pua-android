@@ -85,12 +85,14 @@ final class TextEntry {
                 focus(n);
                 if (!append && !current.isEmpty()) setTextOn(n, "");
                 else moveCursorToEnd(n, current.length());
+                keysGoTo(n, display);
                 a.input.typeKeys(text, display);
                 break;
             case "paste":
                 focus(n);
                 if (!append && !current.isEmpty()) setTextOn(n, "");
                 else moveCursorToEnd(n, current.length());
+                keysGoTo(n, display);
                 Clipboards.paste(a.input, n, text, display);
                 break;
             default:
@@ -108,12 +110,14 @@ final class TextEntry {
         if (append) moveCursorToEnd(n, current.length());
         else selectAll(n, current, display);
         try {
+            keysGoTo(n, display);
             Clipboards.paste(a.input, n, text, display);
             if (hasText(n, expected)) return "paste";
             // The paste action was accepted and nothing came of it: press the paste key instead.
             n.refresh();
             String after = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
             if (after.equals(current)) {
+                keysGoTo(n, display);
                 Clipboards.paste(a.input, n, text, display, true);
                 if (hasText(n, expected)) return "paste";
             }
@@ -127,6 +131,7 @@ final class TextEntry {
         if (typable && !whole.isEmpty()) {
             select(n, 0, now.length());
             try {
+                keysGoTo(n, display);
                 a.input.typeKeys(whole, display);
                 if (hasText(n, expected)) return "keys";
             } catch (Throwable t) {
@@ -263,6 +268,7 @@ final class TextEntry {
         String now = field.getText() == null ? "" : field.getText().toString();
         int valueEnd = now.indexOf(',') >= 0 ? now.indexOf(',') : now.length();
         select(field, 0, valueEnd);
+        keysGoTo(n, display);
         a.input.typeKeys(digits, display);
         int wanted = Integer.parseInt(digits);
         long start = SystemClock.uptimeMillis();
@@ -372,6 +378,17 @@ final class TextEntry {
             throw new RpcError("action_failed", "the field did not accept the text");
         }
         moveCursorToEnd(n, text.length());
+    }
+
+    /**
+     * Keys and a pasted clip go to whatever has the keyboard. When the field asked for did not take it, a password
+     * field that has it must not get the text.
+     */
+    private void keysGoTo(AccessibilityNodeInfo n, int display) throws Exception {
+        if (n.refresh() && n.isFocused()) return;
+        if (a.passwordFocused(display)) {
+            throw new RpcError("needs_owner", "a password field has the keyboard, and the field asked for did not take it. Ask the owner to type there");
+        }
     }
 
     /** Gives a field input focus, the way a tap would, and waits until it has it. */

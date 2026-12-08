@@ -280,8 +280,13 @@ final class Displays {
             long now = SystemClock.uptimeMillis();
             if (checked != null && now - checked > 1000 && !Automation.movedToOwner.contains(pkg)) {
                 agentApps.put(pkg, now);
+                Automation.ownerLookup.add(pkg);
                 muter.execute(() -> {
-                    if (!released && onlyOnOwnerScreen(pkg)) Automation.movedToOwner.add(pkg);
+                    try {
+                        if (!released && onlyOnOwnerScreen(pkg)) Automation.movedToOwner.add(pkg);
+                    } finally {
+                        Automation.ownerLookup.remove(pkg);
+                    }
                 });
             }
             return;
@@ -499,6 +504,7 @@ final class Displays {
             cmd.add("-a");
             cmd.add(settings[0]);
             pkg = settings[1];
+            if (Policy.isBlocked(pkg)) throw new RpcError("blocked_app", pkg + " is blocked for agents");
             result.put("package", pkg);
         } else if (target.contains("://")) {
             cmd.add("-a");

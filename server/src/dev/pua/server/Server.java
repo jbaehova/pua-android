@@ -122,9 +122,18 @@ final class Server {
                     JSONObject params = request.optJSONObject("params");
                     if (params == null) params = new JSONObject();
                     Object result;
-                    synchronized (lock) {
+                    if ("pause".equals(method) || "hello".equals(method) || "policy".equals(method)) {
+                        // A pause must not wait behind the batch it is meant to stop, and neither must the
+                        // greeting and the limits that a new connection sends before it. These only set or read
+                        // a few values, and the limits guard themselves.
+                        if ("pause".equals(method)) rpc.pauseNow();
                         if (shutDown) throw new RpcError("shutting_down", "the server is shutting down");
                         result = rpc.call(method, params);
+                    } else {
+                        synchronized (lock) {
+                            if (shutDown) throw new RpcError("shutting_down", "the server is shutting down");
+                            result = rpc.call(method, params);
+                        }
                     }
                     response = new JSONObject().put("id", id).put("result", result);
                 } catch (RpcError e) {

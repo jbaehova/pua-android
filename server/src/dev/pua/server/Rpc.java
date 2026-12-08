@@ -123,6 +123,11 @@ final class Rpc {
     /** Set by the owner with "pause". While it is set the agent can read screens but not act. */
     private volatile boolean paused;
 
+    /** The owner's pause, taken at once: it does not wait for the request that is running. */
+    void pauseNow() {
+        paused = true;
+    }
+
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
             "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "handoff"));
 
@@ -161,6 +166,10 @@ final class Rpc {
                 return new JSONObject().put("apps", displays.targets.apps());
             case "screenshot": {
                 int d = display(p, true);
+                String blocked = automation.blockedOn(d);
+                if (blocked != null) {
+                    throw new RpcError("blocked_app", blocked + " is on that screen and is blocked for agents, so no screenshot is taken");
+                }
                 int maxWidth = p.optInt("maxWidth", 720);
                 byte[] jpeg = displays.screenshot(d, maxWidth, p.optInt("quality", 70));
                 int[] size = mainSize();
@@ -362,7 +371,13 @@ final class Rpc {
                 int d = display(p, true);
                 automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
                 Done done = new Done(d, automation.events.now());
-                automation.input.doubleTap(p.getInt("x"), p.getInt("y"), d);
+                // The first tap can bring something up under the same point (a confirmation), so what is there is
+                // checked again before the second one.
+                automation.input.tap(p.getInt("x"), p.getInt("y"), d);
+                android.os.SystemClock.sleep(40);
+                automation.clearCache();
+                automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                automation.input.tap(p.getInt("x"), p.getInt("y"), d);
                 return done;
             }
             case "pinch": {
@@ -441,11 +456,24 @@ final class Rpc {
             int[] c = automation.center(ref);
             p.put("x", c[0]).put("y", c[1]).put("x1", c[0]).put("y1", c[1]);
             if (!p.has("display")) p.put("display", automation.displayOf(ref));
+            else sameScreen(ref, display(p, true));
         }
         if (p.has("ref2") && !p.has("x2")) {
             int[] c = automation.center(parseRef(p.get("ref2")));
             p.put("x2", c[0]).put("y2", c[1]);
         }
+    }
+
+    /**
+     * A ref belongs to the screen it was read from. A call for one screen with a ref from the other is refused: an
+     * agent that read the owner's screen and then acts without saying so would be tapping in front of the owner.
+     */
+    private void sameScreen(int ref, int asked) throws RpcError {
+        int has = automation.displayOf(ref);
+        if (has < 0 || has == asked) return;
+        throw new RpcError("other_screen", "@e" + ref + " is on " + (has == 0 ? "the owner's main screen" : "the agent screen")
+                + ", and this call is for " + (asked == 0 ? "the main screen" : "the agent screen")
+                + ". Use display \"" + (has == 0 ? "main" : "agent") + "\" to act on it there");
     }
 
     private Done act(JSONObject p) throws Exception {
@@ -458,6 +486,10 @@ final class Rpc {
             ref = automation.focusedField(display(p, true));
         } else {
             ref = p.getInt("ref");
+            if (p.has("display")) {
+                automation.node(ref);
+                sameScreen(ref, display(p, true));
+            }
         }
         Done done = new Done(automation.displayOf(ref), automation.events.now());
         String action = p.optString("action", "click");
@@ -712,10 +744,21 @@ final class Rpc {
             if (!step.has("display") && p.has("display")) step.put("display", p.get("display"));
             JSONObject result = new JSONObject().put("step", i + 1).put("do", step.optString("do"));
             try {
-                String method = toMethod(step);
-                step.remove("pauseFrom");
-                if ("wait".equals(method) && last != null) step.put("pauseFrom", last.since);
-                Done done = perform(method, step);
+                // The owner's pause takes effect between steps, and a long batch keeps the phone awake as it goes.
+                if (paused) throw new RpcError("paused", "the owner paused the agent. Do nothing on the phone until the owner resumes it; tell the owner you are waiting");
+                power.ensureAwake();
+                String method;
+                Done done;
+                try {
+                    method = toMethod(step);
+                    step.remove("pauseFrom");
+                    if ("wait".equals(method) && last != null) step.put("pauseFrom", last.since);
+                    done = perform(method, step);
+                } catch (org.json.JSONException e) {
+                    // A step with a parameter missing: the steps before it ran, and the agent must be told so.
+                    String detail = e.getMessage() == null ? "" : e.getMessage().replace("No value for ", "missing parameter: ");
+                    throw new RpcError("bad_request", detail);
+                }
                 last = done;
                 result.put("ok", true);
                 for (java.util.Iterator<String> it = done.info.keys(); it.hasNext(); ) {

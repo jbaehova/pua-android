@@ -165,6 +165,8 @@ final class Scroller {
             for (AccessibilityWindowInfo w : top) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 AccessibilityNodeInfo root = w.getRoot();
+                // An app that went to the owner's screen is still listed here for a while: it is theirs now.
+                if (root != null && display != 0 && Automation.movedToOwner.contains(String.valueOf(root.getPackageName()))) continue;
                 if (root != null) collectScrollables(root, found);
                 boolean any = !found.isEmpty();
                 // A number picker scrolls too, but that changes its value: never as a way to move the screen.

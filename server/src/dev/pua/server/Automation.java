@@ -61,6 +61,22 @@ final class Automation {
 
     /** Packages whose task was handed to the owner's screen. */
     static final java.util.Set<String> movedToOwner = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Packages for which that is being looked up right now. */
+    static final java.util.Set<String> ownerLookup = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The package of a blocked app that shows a window on a display, or null. */
+    String blockedOn(int display) {
+        List<AccessibilityWindowInfo> windows = ua.getWindowsOnAllDisplays().get(display);
+        if (windows == null) return null;
+        for (AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null) continue;
+            String pkg = str(root.getPackageName());
+            if (display != 0 && movedToOwner.contains(pkg)) continue;
+            if (Policy.isBlocked(pkg)) return pkg;
+        }
+        return null;
+    }
 
     private static Method sourceNodeId;
     private static Method clearCache;
@@ -569,7 +585,8 @@ final class Automation {
         String wanted = squash(label);
         boolean cut = wanted.endsWith("…");
         if (cut) wanted = wanted.substring(0, wanted.length() - 1).trim();
-        String firstPart = wanted.contains(" | ") ? wanted.substring(0, wanted.indexOf(" | ")).trim() : null;
+        String[] parts = wanted.split(" \\| ");
+        String firstPart = parts.length > 1 ? parts[0].trim() : null;
         long start = SystemClock.uptimeMillis();
         while (true) {
             JSONObject screen = observe(display);
@@ -577,6 +594,8 @@ final class Automation {
             int best = -1;
             int bestScore = 0;
             String bestLabel = null;
+            // Rows whose first text is the first part of a joined label, when that is all that told them apart.
+            List<Integer> sameStart = new java.util.ArrayList<>();
             // Labels that only contain the wanted words, for telling a single near match from a guess among several.
             java.util.Set<String> near = new java.util.LinkedHashSet<>();
             JSONArray windows = screen.getJSONArray("windows");
@@ -600,7 +619,20 @@ final class Automation {
                         // An exact match always beats a partial one: "Search" must not pick "Voice search".
                         if (v.equals(wanted)) score = Math.max(score, 30);
                         // A row is shown as its texts joined ("Screen mode | Vivid"): its first text names it.
-                        else if (firstPart != null && v.equals(firstPart)) score = Math.max(score, 28);
+                        else if (firstPart != null && v.equals(firstPart)) {
+                            // The texts that follow it are the rest of the row: "Remove | Alice" is the row that
+                            // goes on with Alice, not the first row that starts with Remove.
+                            boolean wholeRow = true;
+                            for (int k = 1; k < parts.length && wholeRow; k++) {
+                                JSONObject next = j + k < nodes.length() ? nodes.getJSONObject(j + k) : null;
+                                String nv = next == null ? "" : squash(next.optString("text", next.optString("desc", "")));
+                                wholeRow = nv.equals(parts[k].trim()) || (k == parts.length - 1 && cut && nv.startsWith(parts[k].trim()));
+                            }
+                            // A row that reads as asked is as good as an exact match. One that only starts that
+                            // way stays below it whatever else speaks for it.
+                            score = Math.max(score, wholeRow ? 30 : 26);
+                            if (!wholeRow) sameStart.add(n.getInt("ref"));
+                        }
                         else if (cut && wanted.length() >= 20 && v.startsWith(wanted)) score = Math.max(score, 25);
                         else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
                         else if (v.toLowerCase().contains(wanted.toLowerCase())) {
@@ -633,6 +665,14 @@ final class Automation {
                 }
                 throw new RpcError("label_ambiguous", "nothing is labeled exactly \"" + label + "\", and " + near.size()
                         + " elements contain it: " + names + ". Use the full label or a ref");
+            }
+            if (best >= 0 && sameStart.size() > 1 && sameStart.contains(best)) {
+                // Several rows start with those words and none goes on the way the label does. Picking the first
+                // could act on another row than the one meant.
+                StringBuilder refs = new StringBuilder();
+                for (int r : sameStart) refs.append(refs.length() == 0 ? "" : ", ").append("@e").append(r);
+                throw new RpcError("label_ambiguous", sameStart.size() + " rows start with \"" + firstPart + "\" (" + refs
+                        + ") and none reads \"" + label + "\" as a whole. Use the ref of the row you mean");
             }
             if (best >= 0 && bestScore >= 20) return best;
             if (SystemClock.uptimeMillis() - start >= timeoutMs) {
@@ -698,6 +738,8 @@ final class Automation {
         // An app that went to the owner's screen keeps its elements alive, and an action on one of them would
         // happen in front of the owner, in the app they are using.
         String pkg = str(e.node.getPackageName());
+        // The owner's screen has just shown this app, and whether it left the agent screen is being looked up.
+        for (int i = 0; i < 40 && e.display != 0 && ownerLookup.contains(pkg); i++) SystemClock.sleep(25);
         if (e.display != 0 && movedToOwner.contains(pkg)) {
             throw new RpcError("with_owner", "@e" + ref + " belongs to " + pkg + ", which is on the owner's screen now. "
                     + "Opening the app again brings it back to the agent screen");
@@ -824,6 +866,10 @@ final class Automation {
             // Web pages often ignore the action, and there was no way to touch: the caller is told.
             return web ? "web_action" : "accessibility";
         }
+        // Neither a touch nor the action worked: a plain tap where the element is. Whatever is at that point now
+        // gets it, so that is what the checks look at.
+        if (r.isEmpty()) throw new RpcError("action_failed", "@e" + ref + " did not take the action, and it has no place on screen to tap");
+        guard.checkPoint(displayOf(ref), r.centerX(), r.centerY());
         if (longClick) input.press(r.centerX(), r.centerY(), displayOf(ref), 700);
         else input.tap(r.centerX(), r.centerY(), displayOf(ref));
         return "tap";

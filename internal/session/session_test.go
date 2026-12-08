@@ -415,3 +415,18 @@ func TestOpenTellsAboutBorrowedTasksAndRefusals(t *testing.T) {
 	r2, _ := s2.Open("Stubborn", "")
 	mustContain(t, r2.Text, "Stubborn did not open on the agent screen", `display "main"`)
 }
+
+func TestObserveLeavesOutTheScreenshotOfABlockedApp(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"observe":    `{"windows":[` + window(nodeSave) + `]}`,
+		"screenshot": `error:blocked_app:com.example.bank is on that screen and is blocked for agents, so no screenshot is taken`,
+	})
+	r, err := s.Observe("main", true)
+	if err != nil {
+		t.Fatalf("a read with a screenshot that is refused must still be a read: %v", err)
+	}
+	if r.Image != nil {
+		t.Error("an image came back")
+	}
+	mustContain(t, r.Text, `"Save"`, "(No screenshot: com.example.bank is on that screen and is blocked for agents, so no screenshot is taken.)")
+}

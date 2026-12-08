@@ -145,7 +145,7 @@ func run(argv []string) error {
 	case "mcp":
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		return mcpserver.Run(ctx, serial)
+		return mcpserver.Run(ctx, serial, version)
 	case "setup":
 		_, printOnly := a.flags["print"]
 		return setup(serial, printOnly)
@@ -391,11 +391,13 @@ func loadLast(s *session.Session) {
 
 func saveLast(s *session.Session) {
 	file := cacheFile(s.Phone.Serial)
-	if os.MkdirAll(filepath.Dir(file), 0o755) != nil {
+	// The file holds what was on the phone's screen: for this user only.
+	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
 		return
 	}
 	data, err := json.Marshal(saved{StartedAt: s.Phone.Hello.StartedAt, AgentDisplay: s.Phone.Hello.AgentDisplay, Last: s.Last})
 	if err == nil {
-		os.WriteFile(file, data, 0o644)
+		os.WriteFile(file, data, 0o600)
+		os.Chmod(file, 0o600)
 	}
 }

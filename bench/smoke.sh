@@ -47,6 +47,26 @@ check "batch of taps by label" "$out" 'Ran 5 steps'
 check "calculator shows the result" "$(p observe)" 'input "5 Calculation result"'
 p tap C > /dev/null
 
+# The owner's pause must not wait for a batch to finish: the step that is running ends, and the next one is refused.
+p batch '[{"do":"wait","timeoutMs":3000},{"do":"tap","label":"7"}]' > "${TMPDIR:-/tmp}/pua-smoke-batch.$$" 2>&1 &
+sleep 1
+begun=$(date +%s)
+p pause > /dev/null
+check "pause answers while a batch is running" "$(( $(date +%s) - begun ))" '^[0-3]$'
+wait
+check "and the batch stops at its next step" "$(cat "${TMPDIR:-/tmp}/pua-smoke-batch.$$")" 'Stopped at step 2 of 2 \(tap\): the owner paused the agent'
+rm -f "${TMPDIR:-/tmp}/pua-smoke-batch.$$"
+check "the calculator did not get the paused tap" "$(p observe)" 'input "Calculator input field"'
+p resume > /dev/null
+
+# A ref belongs to the screen it was read from: one from the owner's screen is not acted on in a call for the agent's.
+theirs=$(p observe --main | grep -E '^ *@e[0-9]+ text ' | grep -oE '@e[0-9]+' | head -1)
+if [[ -n $theirs ]]; then
+  check "a ref from the owner's screen is refused on the agent's" "$(p tap "$theirs")" "is on the owner's main screen"
+else
+  echo "skip  a ref from the owner's screen (no plain text element on it to try with)"
+fi
+
 # The owner opens the app the agent is in: Android moves it to their screen, and the agent is told so instead of
 # reading it as its own. Only from the home screen, the one state of the owner's screen this check can put back,
 # and only when they have no Calculator of their own open, which Android would bring up instead of moving ours.
@@ -223,6 +243,10 @@ if command -v python3 > /dev/null; then
   beta=$(p observe | grep -oE '@e[0-9]+ Row beta' | grep -oE '@e[0-9]+')
   p tap 'Rotate rows' > /dev/null
   check "a ref stays with the row it named when rows trade places" "$(p tap "$beta")" 'hit Row beta'
+  # Two rows with the same button: a label that names the row goes to that row, and one that fits neither is not
+  # settled by taking the first.
+  check "a joined label goes to the row that reads that way" "$(p tap 'Remove | Alice')" 'removed Alice'
+  check "and is not guessed when no row reads that way" "$(p tap 'Remove | Carol')" 'rows start with "Remove"'
   pw=$(p observe | ref 'password')
   check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
   p tap "$pw" > /dev/null

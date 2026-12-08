@@ -203,6 +203,12 @@ func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 	result := Result{Text: text}
 	if screenshot {
 		shot, err := s.shot(display)
+		var pe *phone.Error
+		if errors.As(err, &pe) && pe.Code == "blocked_app" {
+			// The elements of a blocked app are left out of a read, and its picture is too.
+			result.Text += "\n(No screenshot: " + pe.Message + ".)"
+			return result, nil
+		}
 		if err != nil {
 			return Result{}, err
 		}
@@ -497,6 +503,11 @@ func (s *Session) Key(key, display string) (Result, error) {
 	var r settled
 	if err := s.Phone.CallInto("key", map[string]any{"key": key, "display": disp(display)}, 0, &r); err != nil {
 		return Result{}, err
+	}
+	// These keys move a page, and a web page reads the same wherever its view is.
+	switch strings.ToLower(key) {
+	case "page_down", "page_up", "page_end", "page_top", "move_end", "move_home":
+		r.scrolled = true
 	}
 	return s.changed(&r, fmt.Sprintf("Pressed %s.", key), false), nil
 }
