@@ -68,7 +68,29 @@ final class Automation {
     private static final class Entry {
         AccessibilityNodeInfo node;
         int display;
+        int windowId;
+        String key;
+        /** What the element and the elements inside it said at the last read, or null when that was too much to tell apart. */
+        String sig;
     }
+
+    /** One element of the read in progress. */
+    private static final class Seen {
+        JSONObject o;
+        AccessibilityNodeInfo node;
+        String key;
+        int windowId;
+        int display;
+        int depth;
+        int ref;
+        String sig;
+    }
+
+    private final List<Seen> seen = new java.util.ArrayList<>();
+    /** The refs of the last read of each display. */
+    private final Map<Integer, List<Integer>> lastRefs = new HashMap<>();
+    /** Above this many elements inside it, an element is a container, and is never matched by what it says. */
+    private static final int MAX_SIG_INSIDE = 30;
 
     private Automation(UiAutomation ua, HandlerThread thread) {
         this.ua = ua;
@@ -250,6 +272,7 @@ final class Automation {
     private JSONObject observeOnce(int display) throws JSONException {
         clearCache();
         emptyWebViews.clear();
+        seen.clear();
         loading = null;
         boolean hadWeb = readingWeb;
         readingWeb = false;
@@ -290,6 +313,7 @@ final class Automation {
                 windows.put(win);
             }
         }
+        followContent();
         JSONObject screen = new JSONObject().put("windows", windows).put("visited", visited);
         if (!withOwner.isEmpty()) screen.put("withOwner", new JSONArray(withOwner));
         return screen;
@@ -396,6 +420,15 @@ final class Automation {
         Rect r = new Rect();
         n.getBoundsInScreen(r);
         o.put("x", r.centerX()).put("y", r.centerY()).put("w", r.width()).put("h", r.height());
+        Seen s = new Seen();
+        s.o = o;
+        s.node = n;
+        s.key = windowId + "/" + nodeId(n);
+        s.windowId = windowId;
+        s.display = display;
+        s.depth = depth;
+        s.ref = ref;
+        seen.add(s);
         return o;
     }
 
@@ -406,14 +439,101 @@ final class Automation {
             ref = nextRef++;
             refByKey.put(key, ref);
         }
+        bind(ref, n, key, windowId, display);
+        return ref;
+    }
+
+    private Entry bind(int ref, AccessibilityNodeInfo n, String key, int windowId, int display) {
         Entry e = entryByRef.get(ref);
         if (e == null) {
             e = new Entry();
             entryByRef.put(ref, e);
         }
         e.node = n;
+        e.key = key;
+        e.windowId = windowId;
         e.display = display;
-        return ref;
+        return e;
+    }
+
+    /**
+     * Keeps a ref with what it named. A list reuses its row views: after it redraws, the view that showed one row
+     * shows another, and a ref that went by the view would now name a different row. So where an element of this
+     * read says exactly what one element of the last read said, and that one has since changed or gone, the ref
+     * goes to the element that says it now. Only where there is no doubt: one such element then, and one now.
+     */
+    private void followContent() throws JSONException {
+        // What each element says, with the elements inside it.
+        for (int i = 0; i < seen.size(); i++) {
+            Seen s = seen.get(i);
+            StringBuilder b = new StringBuilder();
+            boolean labeled = own(s.o, b);
+            int inside = 0;
+            for (int j = i + 1; j < seen.size() && b != null; j++) {
+                Seen c = seen.get(j);
+                if (c.windowId != s.windowId || c.depth <= s.depth) break;
+                if (++inside > MAX_SIG_INSIDE) b = null;
+                else labeled |= own(c.o, b.append('>').append(c.depth - s.depth).append(' '));
+            }
+            s.sig = b != null && labeled ? b.toString() : null;
+        }
+        Map<String, Integer> now = new HashMap<>();
+        for (Seen s : seen) if (s.sig != null) now.merge(s.windowId + "/" + s.sig, 1, Integer::sum);
+        java.util.Set<Integer> displays = new java.util.HashSet<>();
+        for (Seen s : seen) displays.add(s.display);
+        // Who said it at the last read: the ref, or 0 when more than one element did.
+        Map<String, Integer> before = new HashMap<>();
+        for (int display : displays) {
+            List<Integer> refs = lastRefs.get(display);
+            if (refs == null) continue;
+            for (int ref : refs) {
+                Entry e = entryByRef.get(ref);
+                if (e.sig != null) before.merge(e.windowId + "/" + e.sig, ref, (a, b) -> 0);
+            }
+        }
+        Map<Seen, Integer> moved = new HashMap<>();
+        java.util.Set<Integer> taken = new java.util.HashSet<>();
+        for (Seen s : seen) {
+            if (s.sig == null || now.get(s.windowId + "/" + s.sig) != 1) continue;
+            Integer was = before.get(s.windowId + "/" + s.sig);
+            if (was == null || was == 0 || was == s.ref) continue;
+            moved.put(s, was);
+            taken.add(was);
+        }
+        if (!moved.isEmpty()) {
+            // An element whose ref went to another and that follows nothing itself is new as far as anyone can tell.
+            for (Seen s : seen) {
+                if (taken.contains(s.ref) && !moved.containsKey(s)) moved.put(s, nextRef++);
+            }
+            for (int ref : taken) {
+                Entry e = entryByRef.get(ref);
+                Integer mapped = refByKey.get(e.key);
+                if (mapped != null && mapped == ref) refByKey.remove(e.key);
+            }
+            for (Map.Entry<Seen, Integer> m : moved.entrySet()) {
+                Seen s = m.getKey();
+                // The ref it had, when nothing else took it, named what this view showed before and is gone now.
+                if (!taken.contains(s.ref)) entryByRef.get(s.ref).node = null;
+                s.ref = m.getValue();
+                s.o.put("ref", s.ref);
+                refByKey.put(s.key, s.ref);
+                bind(s.ref, s.node, s.key, s.windowId, s.display);
+            }
+        }
+        for (int display : displays) lastRefs.put(display, new java.util.ArrayList<>());
+        for (Seen s : seen) {
+            entryByRef.get(s.ref).sig = s.sig;
+            lastRefs.get(s.display).add(s.ref);
+        }
+        seen.clear();
+    }
+
+    /** Adds what one element says of itself to b, and tells whether that included any words. */
+    private static boolean own(JSONObject o, StringBuilder b) {
+        if (b == null) return false;
+        String text = o.optString("text"), desc = o.optString("desc");
+        b.append(o.optString("role")).append('|').append(text).append('|').append(desc).append('|').append(o.optString("id"));
+        return !text.isEmpty() || !desc.isEmpty();
     }
 
     private static long nodeId(AccessibilityNodeInfo n) {
@@ -572,7 +692,7 @@ final class Automation {
     AccessibilityNodeInfo node(int ref) throws RpcError {
         Entry e = entryByRef.get(ref);
         if (e == null) throw new RpcError("unknown_ref", "@e" + ref + " was never shown. Call observe first");
-        if (!e.node.refresh() || !e.node.isVisibleToUser()) {
+        if (e.node == null || !e.node.refresh() || !e.node.isVisibleToUser()) {
             throw new RpcError("stale_ref", "@e" + ref + " is no longer on screen");
         }
         // An app that went to the owner's screen keeps its elements alive, and an action on one of them would

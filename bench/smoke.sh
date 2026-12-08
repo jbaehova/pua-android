@@ -176,6 +176,15 @@ if command -v python3 > /dev/null; then
   check "nothing was paid" "$(grep -c 'PAID' <<< "$paid") $(grep -c 'not paid' <<< "$paid")" '^0 1$'
   check "a booking button is refused" "$(p tap '예매하기')" 'looks like a payment'
   check "nothing was booked" "$(p observe | grep -c 'BOOKED')" '^0$'
+  # A drag between two elements of a page: the hold starts it, and the page gets the drop where the drag ends.
+  boxes=$(p observe --coords)
+  one=$(grep -E 'button "Box one"' <<< "$boxes" | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
+  two=$(grep -E 'button "Box two"' <<< "$boxes" | grep -oE '\([0-9]+,[0-9]+\)$' | tr -d '()')
+  check "a drag on a web page is dropped where it ends" "$(p drag "${one%,*}" "${one#*,}" "${two%,*}" "${two#*,}")" 'dragged one onto two'
+  # A list that redraws shows other rows in the same views. A ref goes with what it named, not with the view.
+  beta=$(p observe | grep -oE '@e[0-9]+ Row beta' | grep -oE '@e[0-9]+')
+  p tap 'Rotate rows' > /dev/null
+  check "a ref stays with the row it named when rows trade places" "$(p tap "$beta")" 'hit Row beta'
   pw=$(p observe | ref 'password')
   check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
   p tap "$pw" > /dev/null
