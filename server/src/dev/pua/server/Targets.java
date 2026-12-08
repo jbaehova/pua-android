@@ -211,12 +211,15 @@ final class Targets {
             String label = normalize(labels.get(i));
             String pkg = all.get(i).activityInfo.packageName.toLowerCase(Locale.ROOT);
             // An app whose label is in another script is asked for by the name in its package: "musinsa" for
-            // 무신사 (com.musinsa.store). That counts as much as a word of the label does.
+            // 무신사 (com.musinsa.store). That counts as much as a word of the label does, and so does a longer word
+            // that such a name starts with: "hollys" for 할리스 (com.kr.hollyscoffee).
             List<String> names = names(pkg);
             int score = 0;
             for (String w : words) {
                 if (w.length() < 2) continue;
-                if (label.contains(w) || (w.length() >= 3 && names.contains(w))) score += 2;
+                boolean startsName = false;
+                if (w.length() >= 5) for (String name : names) startsName |= name.startsWith(w);
+                if (label.contains(w) || (w.length() >= 3 && names.contains(w)) || startsName) score += 2;
                 else if (pkg.contains(w)) score += 1;
             }
             if (score > 0) close.add(labels.get(i) + " (" + all.get(i).activityInfo.packageName + ")");
