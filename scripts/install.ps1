@@ -63,7 +63,12 @@ function Install-PuaAndroid {
         }
         if (-not $want) { throw "checksums.txt has no entry for $asset" }
         $got = (Get-FileHash -Path $exe -Algorithm SHA256).Hash.ToLower()
-        if ($want -ne $got) { throw "Checksum mismatch for $asset (expected $want, got $got)" }
+        if ($want -ne $got) {
+            # Without a pinned version the two files come from "latest" one after the other, and a release
+            # published in between leaves them from different versions.
+            $hint = if ($version) { '' } else { ' A new release may have come out during the download: run the installer again.' }
+            throw "Checksum mismatch for $asset (expected $want, got $got).$hint"
+        }
 
         $dir = $env:PUA_ANDROID_INSTALL_DIR
         if (-not $dir) { $dir = Join-Path $env:LOCALAPPDATA 'Programs\pua-android' }

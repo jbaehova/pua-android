@@ -1,0 +1,248 @@
+# Changelog
+
+What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
+[commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
+
+## v0.1.31 (2026-12-09)
+
+The first release measured with a second agent. All 176 tasks were run through Codex, and Codex reviewed the code.
+
+**New**
+
+- The tools that only look (observe, wait, apps) say so to the agent's host. Codex asks its user before every tool that does not, so reading the screen no longer needs a yes each time. The tools that act still do. The README says how to allow them, under Approvals.
+- The release you run is reported to the agent's host, and each release page says what changed.
+- `setup --print` is a real preview: it changes nothing and no longer starts the helper on the phone. `setup --serial ID` puts the chosen phone into the entry it adds, and an old entry that points at another binary is named.
+
+**Fixed, found by the review**
+
+- A ref read from your own screen was acted on there even when the call was for the agent screen. A ref now belongs to the screen it was read from.
+- A fallback tap skipped the checks for payment and send buttons, and a double tap checked its point only once.
+- A screenshot could show a blocked app whose text was kept from the agent, and a settings page opened without the blocked check.
+- Text for a field that did not take the keyboard could go to a password field that had it.
+- `pause` waited for a running batch to finish. It takes effect at once now: the running step ends and the next is refused.
+- A screen scroll could move an app you had taken to your screen, and a tap could reach it before the tool noticed.
+- After the phone side restarted, a call was run again with refs from before.
+- A label such as "Remove | Alice" took the first row that starts with Remove. It goes to the row that reads that way.
+- A batch step with a parameter missing hid the steps that had already run.
+- `wifi --off` said it had turned wireless debugging off without asking the phone.
+- The screen cache of the command line tool was readable by other users of the computer.
+
+## v0.1.30 (2026-12-09)
+
+**New**
+
+- Keys for the end and the top of a page, and a batch says where its scrolls reached the end.
+
+**Fixed**
+
+- A ref follows the row it named when a list redraws its rows in other views.
+- A long text is listed whole, a line per paragraph, not cut at 500 characters.
+- An app is opened by a longer word its package name starts with, when only one app fits.
+
+## v0.1.29 (2026-12-08)
+
+**Fixed**
+
+- An app the owner took is no longer read or tapped as if it were on the agent screen.
+
+## v0.1.28 (2026-12-08)
+
+**Fixed**
+
+- A screen scroll moves the window on top, not the list behind it.
+
+## v0.1.27 (2026-12-08)
+
+**Fixed**
+
+- A page that ticks from several nodes at once is seen as ticking again.
+
+## v0.1.26 (2026-12-08)
+
+**Fixed**
+
+- An animation is no longer read as a screen that keeps updating.
+
+## v0.1.25 (2026-12-07)
+
+**Fixed**
+
+- A tap on a web page is no longer lost to the touch that follows it.
+
+## v0.1.24 (2026-12-07)
+
+**New**
+
+- Press a letter or digit key, for pages that listen for keys.
+
+## v0.1.23 (2026-12-07)
+
+**Fixed**
+
+- Give apps their sound back for real after the agent used them.
+- Typing into Google Docs, and where to tap a web slider.
+- Do not tap an element that only contains the label asked for.
+
+## v0.1.22 (2026-12-07)
+
+**Fixed**
+
+- Wait for an app that has just started to draw its first screen.
+- Open an app by the name in its package when its label is in another script.
+
+## v0.1.21 (2026-12-07)
+
+**New**
+
+- Booking, reserving and calling a taxi need the owner too.
+
+## v0.1.20 (2026-12-07)
+
+**Fixed**
+
+- Press Enter and tap in windows that refuse injected input.
+
+## v0.1.19 (2026-12-07)
+
+**New**
+
+- Name web buttons that open a menu.
+
+**Fixed**
+
+- Wait for the new page after a tap on a web link.
+
+## v0.1.18 (2026-12-07)
+
+**Fixed**
+
+- After scrolling a long web page, answer with the part now in view.
+
+## v0.1.17 (2026-12-07)
+
+**Fixed**
+
+- Mute every app on the agent screen, also one that a link went to.
+
+## v0.1.16 (2026-12-07)
+
+**New**
+
+- Wait for a spinner to go before answering.
+- Wake a sleeping phone for the agent, and let it sleep again.
+
+**Fixed**
+
+- Reuse one browser tab for the links an agent opens.
+- Find labels the way a read shows them, and scroll back after a failed search.
+
+## v0.1.15 (2026-12-07)
+
+**New**
+
+- A stale ref or a missing label comes back with the screen as it is now.
+
+**Fixed**
+
+- No swipe back up, so a scroll can never pull to refresh.
+
+## v0.1.14 (2026-12-06)
+
+**New**
+
+- One line for a tappable wrapper around a labeled icon.
+- Wait for what a link into an app loads, and join web buttons into lines.
+- List long web pages from what is in view, and never pull to refresh.
+
+**Fixed**
+
+- Do not guess among several elements that only contain a label.
+- Say when the phone is locked, in doctor and in the smoke check.
+- Gestures by coordinates on a locked phone fail with a reason.
+
+## v0.1.13 (2026-12-06)
+
+**Fixed**
+
+- Scroll what really scrolls, and never a number picker.
+
+## v0.1.12 (2026-12-06)
+
+**New**
+
+- Shorter screenshot answers, scrolling without a target, wait on window titles.
+
+## v0.1.11 (2026-12-06)
+
+**Fixed**
+
+- Read screens whose content hangs under an element that says it is hidden.
+- Wait does not count text inside input fields.
+
+## v0.1.10 (2026-12-06)
+
+**New**
+
+- Show a tappable row of plain texts as one line.
+- Follow web links on a locked phone by opening their address.
+- Fill web forms, and wait for web pages to say what changed.
+
+## v0.1.9 (2026-12-06)
+
+**New**
+
+- Sliders, drag, and gestures from one element to another.
+
+## v0.1.8 (2026-12-06)
+
+**New**
+
+- Read web pages as text, tap them by touch, and stop waiting on screens that tick.
+
+## v0.1.7 (2026-12-06)
+
+**New**
+
+- Tips for apps that hide what agents are asked for.
+
+## v0.1.6 (2026-12-06)
+
+**Fixed**
+
+- Do not show a handed-off app on the agent screen.
+
+## v0.1.5 (2026-12-06)
+
+**New**
+
+- Open links at the right app and test the session layer.
+
+## v0.1.4 (2026-12-06)
+
+**New**
+
+- Shortcuts for alarms, timers and calendar events.
+
+## v0.1.3 (2026-12-06)
+
+**New**
+
+- Multi-screen reading, setup command and friendlier typing.
+
+## v0.1.2 (2026-12-06)
+
+**New**
+
+- Pause, resume and handoff to the owner.
+
+## v0.1.1 (2026-12-06)
+
+**New**
+
+- Number pickers, reliable web page scrolling and scroll-to-find.
+
+## v0.1.0 (2026-12-06)
+
+**New**
+
+- First release: an MCP server and a command line tool that give an agent a hidden screen on your own Android phone.

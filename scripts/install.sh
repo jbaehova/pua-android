@@ -73,7 +73,12 @@ main() {
   want=$(awk -v f="$asset" '{ n = $2; sub(/^\*/, "", n); if (n == f) { print $1; exit } }' "$tmp/checksums.txt")
   [ -n "$want" ] || fail "checksums.txt has no entry for $asset"
   got=$(sha256 "$tmp/$asset")
-  [ "$want" = "$got" ] || fail "checksum mismatch for $asset (expected $want, got $got)"
+  if [ "$want" != "$got" ]; then
+    # Without a pinned version the two files come from "latest" one after the other, and a release published in
+    # between leaves them from different versions.
+    [ -n "$version" ] || fail "checksum mismatch for $asset (expected $want, got $got). A new release may have come out during the download: run the installer again"
+    fail "checksum mismatch for $asset (expected $want, got $got)"
+  fi
 
   dir="${PUA_ANDROID_INSTALL_DIR:-$HOME/.local/bin}"
   mkdir -p "$dir" || fail "could not create $dir"

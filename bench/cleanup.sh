@@ -13,6 +13,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PUA="$ROOT/bin/pua-android"
 [[ -x "$PUA" ]] || { echo "build the host first: make build (or go build -o bin/ ./cmd/pua-android)" >&2; exit 1; }
 p() { "$PUA" "$@"; }
+
+# Only one program can use UI automation on a phone at a time, and the other tools leave theirs running after a
+# run: mobile-mcp's helper stays on the phone for half an hour, and both keep a background process on this
+# computer. With them there, nothing below could connect, and a test alarm stayed on the phone once.
+adb shell 'pkill -f com.mobilenext.mobilecli.DeviceServer' > /dev/null 2>&1
+pkill -f 'mobilecli-[a-z0-9-]* daemon' > /dev/null 2>&1
+pkill -f 'node_modules/agent-device/dist' > /dev/null 2>&1
 ref() { grep -E "$1" | grep -oE "@e[0-9]+" | head -1; }
 
 # Keep: delete every note the tasks create ("장보기 목록" lists, "쿠팡 메모" text notes), then delete each one
