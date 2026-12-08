@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A quick end-to-end check of pua-android against a real phone, without any model: about a minute of scripted
+# A quick end-to-end check of pua-android against a real phone, without any model: a minute and a half of scripted
 # steps through the CLI, each with an expected result. Run it after changing the server or the screen format.
 #
 # It uses system apps and one public web page, and puts back what it changes (media volume, world clock order).

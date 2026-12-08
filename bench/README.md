@@ -43,7 +43,7 @@ node run.mjs mobile-mcp T6-calculator
 ./batch.sh agent-device T6-calculator T3-dark-mode T2-timer T5-calendar T1-alarm T4-note
 ./repeat.sh pua-android 3              # the six tasks, three rounds, with cleanup after each round
 ./cleanup.sh                           # after any run that creates an alarm, note or event
-./smoke.sh                             # scripted checks through the CLI, no model: under a minute
+./smoke.sh                             # scripted checks through the CLI, no model: a minute and a half
 node tools.mjs mcp/pua-android.json    # tool definitions and their size
 node summarize.mjs                     # table of results/runs.jsonl
 ```

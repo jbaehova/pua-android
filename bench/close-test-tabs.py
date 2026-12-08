@@ -11,7 +11,7 @@ is closed only when it can be tied to a task:
 Everything else stays, also other pages on the same sites. Prints how many it closed, never their addresses.
 Usage: close-test-tabs.py [--dry-run]
 """
-import json, os, re, subprocess, sys, urllib.parse, urllib.request
+import json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
 PORT = 9333
 TEST_SITES = ('the-internet.herokuapp.com', 'httpbin.org', 'example.com', 'www.example.com', 'localhost:8767')
@@ -51,7 +51,15 @@ def main():
     text = '\n'.join(t['prompt'] for t in tasks)
     adb('forward', f'tcp:{PORT}', 'localabstract:chrome_devtools_remote')
     try:
-        tabs = [t for t in json.loads(get('/json/list')) if t.get('type') == 'page']
+        # A window that has just opened lists its tabs a moment later (the agent's window has the tasks' tabs):
+        # read until two reads in a row list as many.
+        tabs, before = [], -1
+        for _ in range(10):
+            tabs = [t for t in json.loads(get('/json/list')) if t.get('type') == 'page']
+            if len(tabs) == before:
+                break
+            before = len(tabs)
+            time.sleep(0.7)
         mine = [t for t in tabs if from_a_task(t, text)]
         # Chrome needs one tab to stay: closing the last one leaves an empty window.
         if len(mine) == len(tabs) and mine:
