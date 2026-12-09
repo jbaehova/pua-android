@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="docs">
+{{template "topbar" .}}
+<div class="wrap doc-grid">
+  <details class="menu">
+    <summary>Docs menu</summary>
+    {{template "sidenav" .}}
+  </details>
+  <aside class="side">{{template "sidenav" .}}</aside>
+  <main class="prose">
+    <h1>Docs</h1>
+    <p>{{.Summary}}</p>
+    {{range .Nav}}
+    <h2>{{.Name}}</h2>
+    <ul class="toc">
+      {{range .Docs}}<li><a href="{{.Slug}}/">{{.Title}}</a><span>{{.Summary}}</span></li>
+      {{end}}
+    </ul>
+    {{end}}
+  </main>
+</div>
+{{template "footer" .}}
+</body>
+</html>

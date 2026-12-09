@@ -60,3 +60,20 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
         run: go build -trimpath -ldflags "-s -w -X main.version=ci" -o out/ ./cmd/pua-android
+
+  # The site build fails on a doc that links to a page that does not exist.
+  site:
+    name: site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: site/go.mod
+          cache-dependency-path: site/go.sum
+      - name: go vet and build
+        working-directory: site
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go run . -out dist

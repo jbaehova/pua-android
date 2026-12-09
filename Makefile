@@ -2,7 +2,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build test smoke server fmt
+.PHONY: build test smoke server site fmt
 
 # Builds bin/pua-android (bin/pua-android.exe on Windows).
 build:
@@ -21,5 +21,9 @@ smoke: build
 server:
 	server/build.sh
 
+# Builds the website into site/dist from docs/ and site/. Open site/dist/index.html to look at it.
+site:
+	cd site && go run . -out dist -version $(shell git describe --tags --abbrev=0 2>/dev/null)
+
 fmt:
-	gofmt -w cmd internal
+	gofmt -w cmd internal site
