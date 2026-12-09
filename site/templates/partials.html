@@ -1,0 +1,53 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .IsLanding}}{{.Title}}{{else}}{{.Title}} | pua-android{{end}}</title>
+<meta name="description" content="{{.Summary}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Summary}}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://jbaehova.github.io/pua-android/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{.Root}}favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{.Root}}style.css">
+{{end}}
+
+{{define "topbar"}}
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="{{if .Root}}{{.Root}}{{else}}./{{end}}">{{.Head}}<span>pua-android</span></a>
+    <nav aria-label="Site">
+      <a href="{{.Root}}docs/">Docs</a>
+      <a class="wide-only" href="{{.Root}}docs/benchmark/">Benchmark</a>
+      <a href="{{.Repo}}">GitHub</a>
+    </nav>
+  </div>
+</header>
+{{end}}
+
+{{define "footer"}}
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>pua-android is open source under the <a href="{{.Repo}}/blob/main/LICENSE">Apache-2.0</a> license. It is not made by Google or connected to it.</p>
+    <p>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons 3.0 Attribution License</a>.</p>
+    <p class="foot-links"><a href="{{.Root}}docs/">Docs</a><a href="{{.Repo}}">GitHub</a><a href="{{.Repo}}/releases">Releases</a><a href="{{.Repo}}/blob/main/CHANGELOG.md">Changelog</a></p>
+  </div>
+</footer>
+<script src="{{.Root}}site.js" defer></script>
+{{end}}
+
+{{define "sidenav"}}
+<nav class="sidenav" aria-label="Docs">
+  {{$cur := .Doc}}
+  {{range .Nav}}
+  <p class="sidenav-group">{{.Name}}</p>
+  <ul>
+    {{range .Docs}}<li><a href="{{$.Root}}docs/{{.Slug}}/"{{if and $cur (eq $cur.Slug .Slug)}} aria-current="page"{{end}}>{{.Title}}</a></li>
+    {{end}}
+  </ul>
+  {{end}}
+</nav>
+{{end}}

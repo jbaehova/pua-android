@@ -60,6 +60,7 @@ type settled struct {
 	Display             int          `json:"display"`
 	SettledMs           *int         `json:"settledMs"`
 	StillChanging       bool         `json:"stillChanging"`
+	WokePhone           bool         `json:"wokePhone"`
 	Via                 string       `json:"via"`
 	TextVia             string       `json:"textVia"`
 	Ref                 int          `json:"ref"`
@@ -84,6 +85,8 @@ type stepResult struct {
 	Via     string `json:"via"`
 	TextVia string `json:"textVia"`
 	Error   string `json:"error"`
+	// Moved is set for a scroll step: whether anything moved.
+	Moved *bool `json:"moved"`
 }
 
 // appTips are short notes about apps whose layout hides something agents are often asked for. They are added to
@@ -121,6 +124,9 @@ func (s *Session) note(display int) {
 	}
 }
 
+// wokeNote goes before an answer for which the phone's screen had to be turned on.
+const wokeNote = "(The phone was asleep, so its screen was turned on for this. It stays locked, and goes back to sleep when you are done.)"
+
 // noChange is how screen.Diff ends when nothing differs.
 const noChange = "(no visible change)"
 
@@ -136,9 +142,13 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 	} else {
 		body, _ = screen.Diff(prev, &snap, s.options())
 	}
-	if r.scrolled && strings.HasSuffix(body, noChange) {
+	if r.scrolled && screen.Windowed(&snap) {
+		// A long web page is listed from what is in view, so after a scroll the list starts somewhere else. A
+		// list of what changed would say next to nothing: the elements are the same, only the view moved.
+		body = screen.Format(&snap, s.options())
+	} else if r.scrolled && strings.HasSuffix(body, noChange) {
 		// A web page lists elements beyond the part in view, so scrolling it can change nothing in the list.
-		body = strings.TrimSuffix(body, noChange) + "(scrolled; what is in view now was already listed, as web pages list more than the part in view)"
+		body = strings.TrimSuffix(body, noChange) + "(scrolled, and the elements read the same as before: they were already listed, as on a web page, or this screen draws what only a screenshot shows)"
 	}
 	timing := ""
 	if r.SettledMs != nil {
@@ -148,7 +158,20 @@ func (s *Session) changed(r *settled, preface string, forceFull bool) Result {
 			timing = fmt.Sprintf(" (read after %d ms; the screen keeps updating)", *r.SettledMs)
 		}
 	}
+	if r.WokePhone {
+		preface = wokeNote + " " + preface
+	}
 	return Result{Text: preface + timing + "\n" + body}
+}
+
+// emptyAgentScreen says that nothing is on the agent screen, and where its app went when the owner has it.
+func emptyAgentScreen(withOwner []string) string {
+	if len(withOwner) == 0 {
+		return "The agent screen is empty. Use open to start an app on it."
+	}
+	return fmt.Sprintf("The agent screen is empty: %s is on the owner's screen now, where the owner has it. "+
+		"Opening it again can take it away from them, so do that only when the task cannot go on without it, and say so in your answer.",
+		strings.Join(withOwner, ", "))
 }
 
 func (s *Session) Observe(display string, screenshot bool) (Result, error) {
@@ -164,14 +187,28 @@ func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 		id = snap.Windows[0].Display
 	}
 	s.note(id)
+	prev := s.Last[id]
 	s.Last[id] = &snap
 	text := screen.Format(&snap, s.options())
+	if screenshot && prev != nil {
+		// A screenshot is mostly asked for right after a read, for what the elements do not say. The same list
+		// again would only cost tokens.
+		if diff, full := screen.Diff(prev, &snap, s.options()); !full && strings.Contains(diff, noChange) {
+			text = strings.Replace(diff, noChange, "(The elements are as last shown. observe without screenshot lists them again.)", 1)
+		}
+	}
 	if display == "agent" && len(snap.Windows) == 0 {
-		text = "The agent screen is empty. Use open to start an app on it."
+		text = emptyAgentScreen(snap.WithOwner)
 	}
 	result := Result{Text: text}
 	if screenshot {
 		shot, err := s.shot(display)
+		var pe *phone.Error
+		if errors.As(err, &pe) && pe.Code == "blocked_app" {
+			// The elements of a blocked app are left out of a read, and its picture is too.
+			result.Text += "\n(No screenshot: " + pe.Message + ".)"
+			return result, nil
+		}
 		if err != nil {
 			return Result{}, err
 		}
@@ -241,8 +278,9 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 		return n.Role + "\x00" + n.Text + "\x00" + n.Desc + "\x00" + n.Hint
 	}
 	for _, w := range r.Windows {
-		screen.MarkWeb(w.Nodes)
-		for _, n := range w.Nodes {
+		// Only what the first read listed counts as shown: a long web page is cut off, and goes on below.
+		shown, _, _ := screen.PageWindow(w.Nodes, screen.WebBudget, false)
+		for _, n := range shown {
 			seen[key(n)] = true
 		}
 	}
@@ -258,15 +296,58 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 			screen.MarkWeb(w.Nodes)
 			var fresh []screen.Node
 			for _, n := range w.Nodes {
-				if seen[key(n)] {
-					continue
+				if !seen[key(n)] {
+					fresh = append(fresh, n)
 				}
+			}
+			// Of a long web page, each screen adds what came into view, up to the same budget as a read.
+			fresh, _, below := screen.PageWindowOf(w.Nodes, fresh, screen.WebBudget)
+			for _, n := range fresh {
 				seen[key(n)] = true
-				fresh = append(fresh, n)
 			}
 			for _, l := range screen.Lines(fresh, s.Coords) {
 				b.WriteString("\n" + l)
 			}
+			if below > 0 && i == len(r.Pages)-1 {
+				fmt.Fprintf(&b, "\n(The page goes on: %d elements further down are left out.)", below)
+			}
+		}
+	}
+	// A view can hold more than one read lists: a wide table, or the end of a long page, where nothing scrolls
+	// any more. What is left of it is read on from where the last read stopped, without a scroll.
+	for chunk := 1; chunk <= more-len(r.Pages); chunk++ {
+		wrote := false
+		for _, w := range last.Windows {
+			if w.Type != "app" {
+				continue
+			}
+			screen.MarkWeb(w.Nodes)
+			var fresh []screen.Node
+			for _, n := range w.Nodes {
+				if n.Web && !seen[key(n)] {
+					fresh = append(fresh, n)
+				}
+			}
+			fresh, _, below := screen.PageWindowOf(w.Nodes, fresh, screen.WebBudget)
+			if len(fresh) == 0 {
+				continue
+			}
+			if !wrote {
+				fmt.Fprintf(&b, "\n--- the same view, read on (%d) ---", chunk)
+				wrote = true
+			}
+			for _, n := range fresh {
+				seen[key(n)] = true
+			}
+			for _, l := range screen.Lines(fresh, s.Coords) {
+				b.WriteString("\n" + l)
+			}
+			if below > 0 && chunk == more-len(r.Pages) {
+				fmt.Fprintf(&b, "\n(The page goes on: %d elements further down are left out. observe with more again reads on.)", below)
+			}
+		}
+		if !wrote {
+			break
 		}
 	}
 	if r.ReachedEnd {
@@ -323,6 +404,10 @@ func (s *Session) Open(app, display string) (Result, error) {
 // Act performs tap, long_press, type, set_text, scroll_down or scroll_up on an element.
 func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	typing := action == "type" || action == "set_text"
+	if t.Ref == "" && t.Label == "" && (action == "scroll_down" || action == "scroll_up") {
+		// No element named: scroll the screen itself.
+		return s.Gesture("scroll", GestureArgs{Direction: strings.TrimPrefix(action, "scroll_"), Display: display})
+	}
 	if t.Ref == "" && t.Label == "" && !typing {
 		return Result{}, errors.New("act needs a ref or a label")
 	}
@@ -344,26 +429,54 @@ func (s *Session) Act(t Target, action, text, display string) (Result, error) {
 	}
 	var r settled
 	if err := s.Phone.CallInto("act", params, 60*time.Second, &r); err != nil {
-		return Result{}, err
+		return Result{}, s.withScreen(err, display)
 	}
 	what := action
 	if action == "type" || action == "set_text" {
 		what = fmt.Sprintf("%s %s into", action, quote(text))
 	}
 	via := ""
-	if r.Via == "tap" {
+	switch r.Via {
+	case "tap":
 		via = " (by tapping its center)"
+	case "link":
+		via = " (the phone is locked, so the link's address was opened instead of touching it)"
 	}
 	r.scrolled = (action == "scroll_down" || action == "scroll_up") && (r.Moved == nil || *r.Moved)
 	preface := fmt.Sprintf("Did %s @e%d%s.", what, r.Ref, via)
+	if (action == "scroll_down" || action == "scroll_up") && r.Moved != nil && !*r.Moved {
+		preface = fmt.Sprintf("Tried %s on @e%d, but nothing moved: it is at its end, or it does not scroll that way.", action, r.Ref)
+	}
+	if r.Via == "web_action" {
+		preface += " " + webActionWarning
+	}
 	if r.TextVia == "set" {
 		preface += " " + setTextWarning
 	}
 	return s.changed(&r, preface, false), nil
 }
 
+// withScreen adds the screen as it is now to an error that means the agent's picture of it is out of date: a
+// ref that is gone, or a label that is not there. The agent would read the screen next anyway, and this saves
+// it the call.
+func (s *Session) withScreen(err error, display string) error {
+	var pe *phone.Error
+	if !errors.As(err, &pe) || (pe.Code != "stale_ref" && pe.Code != "unknown_ref" && pe.Code != "label_not_found") {
+		return err
+	}
+	now, readErr := s.Observe(display, false)
+	if readErr != nil {
+		return err
+	}
+	return &phone.Error{Code: pe.Code, Message: pe.Message + ". The screen now:\n" + now.Text, Hint: pe.Hint}
+}
+
 // setTextWarning tells the agent that text went in through the last-resort method. Pasting is the reliable way,
 // and Android blocks the clipboard while the phone is locked.
+// webActionWarning tells the agent that a web element was pressed without a touch, which is all a locked phone
+// allows and which pages often ignore.
+const webActionWarning = "Warning: the phone is locked, so this went in without a touch, and web pages often ignore that. If nothing changed, tell the owner that this step needs the phone unlocked."
+
 const setTextWarning = "Warning: the text was set directly, because pasting and key events did not work (pasting is unavailable while the phone is locked, for example). Some apps show such text without saving it, so check that it was kept. If it was not, tell the owner that this step needs the phone unlocked."
 
 // Batch runs steps in order on the phone in one round trip. Steps are passed to the server as they are.
@@ -396,6 +509,20 @@ func (s *Session) Batch(steps []map[string]any, display string) (Result, error) 
 		if st.OK && st.Via == "tap" {
 			notes = append(notes, fmt.Sprintf("step %d tapped the element's center", st.Step))
 		}
+		if st.OK && st.Via == "link" {
+			notes = append(notes, fmt.Sprintf("step %d opened the link's address, as the phone is locked", st.Step))
+		}
+		if st.OK && st.Via == "web_action" {
+			notes = append(notes, fmt.Sprintf("step %d went in without a touch, as the phone is locked, and web pages often ignore that", st.Step))
+		}
+	}
+	// Several scrolls in a row are how an agent goes to the end of a page, and on a web page the elements read the
+	// same wherever the view is: say where the scrolling stopped moving anything.
+	for _, st := range r.Steps {
+		if st.OK && strings.HasPrefix(st.Do, "scroll") && st.Moved != nil && !*st.Moved {
+			notes = append(notes, fmt.Sprintf("the scroll of step %d moved nothing: the end was reached before it", st.Step))
+			break
+		}
 	}
 	if len(notes) > 0 {
 		preface += " (" + strings.Join(notes, "; ") + ")"
@@ -413,6 +540,11 @@ func (s *Session) Key(key, display string) (Result, error) {
 	var r settled
 	if err := s.Phone.CallInto("key", map[string]any{"key": key, "display": disp(display)}, 0, &r); err != nil {
 		return Result{}, err
+	}
+	// These keys move a page, and a web page reads the same wherever its view is.
+	switch strings.ToLower(key) {
+	case "page_down", "page_up", "page_end", "page_top", "move_end", "move_home":
+		r.scrolled = true
 	}
 	return s.changed(&r, fmt.Sprintf("Pressed %s.", key), false), nil
 }
@@ -490,6 +622,9 @@ func (s *Session) Gesture(kind string, a GestureArgs) (Result, error) {
 	at := ""
 	if a.X != nil && a.Y != nil {
 		at = fmt.Sprintf(" at %d,%d", *a.X, *a.Y)
+		if (kind == "swipe" || kind == "drag") && a.X2 != nil && a.Y2 != nil {
+			at = fmt.Sprintf(" from %d,%d to %d,%d", *a.X, *a.Y, *a.X2, *a.Y2)
+		}
 	}
 	for _, e := range []struct{ ref, key, word string }{{a.Ref, "ref", " from "}, {a.Ref2, "ref2", " to "}} {
 		if e.ref == "" || kind == "scroll" {

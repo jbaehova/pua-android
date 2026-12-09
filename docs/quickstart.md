@@ -1,0 +1,54 @@
+# Quick start
+
+From an installed binary to an agent that uses your phone. If `pua-android` is not installed yet, start with [Install](install.md).
+
+## Set up
+
+One command checks the phone and adds pua-android to Claude Code and Codex when they are installed.
+
+```sh
+pua-android setup
+```
+
+`pua-android setup --print` only shows what it would do.
+
+## Ask your agent
+
+> Open the calculator on my phone and work out 12 times 34.
+
+The answer is 408, and your screen did not change while it was worked out: the calculator ran on the hidden display. `pua-android observe` shows what is on that display, and `pua-android stop` ends the session and removes it.
+
+Something not working? `pua-android doctor` checks adb, the phone and the setup, and says how to fix what it finds.
+
+## Add it to an agent yourself
+
+```sh
+claude mcp add --scope user pua-android -- pua-android mcp     # Claude Code
+codex mcp add pua-android -- pua-android mcp                   # Codex
+```
+
+For Cursor and any other agent that takes an MCP server config:
+
+```json
+{
+  "mcpServers": {
+    "pua-android": {
+      "command": "pua-android",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+An agent started from a desktop icon may not have your shell's PATH: give it the full path of the binary then. With several phones connected, pick one with `pua-android --serial ID mcp` or the `ANDROID_SERIAL` variable.
+
+## Approvals
+
+Agents ask you before a tool acts, and that is a good default for a phone. The three tools that only look (`observe`, `wait`, `apps`) say so, and Codex runs those without asking. To let an agent act without a yes each time:
+
+- **Claude Code**: choose "always allow" at the first prompt, or start it with `--allowedTools mcp__pua-android`.
+- **Codex**: add `default_tools_approval_mode = "approve"` under `[mcp_servers.pua-android]` in `~/.codex/config.toml`. `codex exec` has nobody to ask, so there it needs this line.
+
+The [limits you set](limits.md) hold either way: they are enforced on the phone, not by the agent's prompts.
+
+Next: [Daily use](usage.md).

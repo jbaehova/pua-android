@@ -1,0 +1,68 @@
+{{define "stage"}}
+<figure class="stage">
+  <div class="ask-box" aria-hidden="true">
+    <span class="ask-who">You, to your agent</span>
+    <div class="asks">
+      <p class="ask" style="--d:0s">Find a ramen place near Seoul Station.</p>
+      <p class="ask" style="--d:-12s">Put dinner there on my calendar, tonight at 7.</p>
+      <p class="ask" style="--d:-6s">Add 계란 and 대파 to my shopping list.</p>
+    </div>
+  </div>
+  <div class="phones" aria-hidden="true">
+    <div class="phone-col">
+      <span class="phone-label">Your screen</span>
+      <div class="ph ph-you">
+        <div class="vid">
+          <svg viewBox="0 0 200 125" preserveAspectRatio="none">
+            <defs><pattern id="vd" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="2.5" cy="2.5" r="1.25" fill="currentColor"/></pattern></defs>
+            <circle cx="150" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <g class="hills far"><path d="M0 78C30 50 62 50 100 74S170 98 200 78 262 50 300 74 370 98 400 78 462 50 500 74 570 98 600 78V125H0Z" fill="none" stroke="currentColor" stroke-width="1.6"/></g>
+            <g class="hills near"><path d="M0 100C24 84 50 82 80 96S140 112 200 100 250 82 280 96 340 112 400 100 450 82 480 96 540 112 600 100V125H0Z" fill="url(#vd)" stroke="currentColor" stroke-width="1.6"/></g>
+          </svg>
+          <span class="vid-time"></span>
+          <i class="vid-bar"><b></b></i>
+        </div>
+        <div class="vid-meta"><i class="sk w70"></i><i class="sk w40"></i></div>
+        <div class="feed"><div class="feed-roll">
+          {{range seq 12}}<div class="feed-row"><i class="av"></i><div><i class="sk w80"></i><i class="sk w50"></i></div></div>{{end}}
+        </div></div>
+      </div>
+    </div>
+    <div class="phone-col">
+      <span class="phone-label">The agent's screen, hidden</span>
+      <div class="ph ph-agent">
+        <div class="scene" style="--d:0s">
+          <div class="pill"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="typed">ramen near Seoul Station</span></div>
+          <div class="map">
+            <svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice">
+              <rect x="118" y="20" width="62" height="54" rx="6" fill="url(#vd)"/>
+              <path d="M-10 60 210 92M-10 150 210 128M48 -10 70 210M132 -10 118 210M-10 104 80 96" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M-10 178C50 160 120 196 210 170" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity=".22"/>
+            </svg>
+            <i class="pin"></i>
+          </div>
+          <div class="card rise"><b>Tonkotsu House</b><span>Ramen, 350 m, open until 22:00</span></div>
+        </div>
+        <div class="scene" style="--d:-12s">
+          <div class="app-title">December</div>
+          <div class="cal">{{range seq 35}}<i></i>{{end}}</div>
+          <div class="card rise early"><b>Dinner, ramen</b><span>Today, 19:00</span><span>Tonkotsu House</span><em class="btn">Save<i class="tap"></i></em></div>
+        </div>
+        <div class="scene" style="--d:-6s">
+          <div class="app-title">Shopping list</div>
+          <ul class="list"><li class="done">Rice</li><li>Tofu</li><li class="new n1">계란</li><li class="new n2">대파</li></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="calls" aria-hidden="true">
+    <p class="call c1" style="--d:0s"><b>open</b> maps, "ramen near Seoul Station"</p>
+    <p class="call c2" style="--d:0s"><b>observe</b> 12 places, the nearest 350 m away</p>
+    <p class="call c1" style="--d:-12s"><b>open</b> event:?title=Dinner&amp;start=19:00</p>
+    <p class="call c2" style="--d:-12s"><b>act</b> tap "Save"</p>
+    <p class="call c1" style="--d:-6s"><b>open</b> Keep</p>
+    <p class="call c2" style="--d:-6s"><b>batch</b> type "계란", enter, type "대파"</p>
+  </div>
+  <figcaption><b>fig. 2</b> An illustration of three requests, with the tool calls the agent makes. Your screen keeps playing the whole time. There is also <a href="demo.gif">a recording of a real run</a>.</figcaption>
+</figure>
+{{end}}

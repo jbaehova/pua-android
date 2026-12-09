@@ -3,6 +3,7 @@ package screen
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -28,6 +29,7 @@ func TestNodeLine(t *testing.T) {
 		{"all flags in order", Node{Ref: 7, Role: "View", Text: "a", Flags: "clesXxfSDp"}, false, `@e7 group "a" [tap long edit scroll on off focused selected disabled password]`},
 		{"unchecked checkbox", Node{Ref: 8, Role: "CheckBox", ID: "checkbox", Flags: "cx"}, false, `@e8 checkbox #checkbox [off]`},
 		{"slider with its value and scale", Node{Ref: 46, Role: "SeekBar", Text: "90", Range: []float64{0, 1500, 900}}, false, `@e46 slider "90" value=900 (0 to 1500)`},
+		{"a web button that opens a menu", Node{Ref: 2, Role: "MenuButton", ID: "main-menu-input", Flags: "c"}, false, `@e2 menu-button #main-menu-input`},
 		{"coordinates", Node{Ref: 6, Role: "Button", Text: "7", Flags: "c", X: 161, Y: 1434}, true, `@e6 button "7" (161,1434)`},
 		{"quotes and whitespace", Node{Ref: 10, Role: "TextView", Text: "  say \"hi\"\n\tnow <b>&</b> \\ "}, false, `@e10 text "say \"hi\" now <b>&</b> \\"`},
 		{"long korean label is clipped by characters", Node{Ref: 11, Role: "Button", Text: strings.Repeat("가", 101)}, false, `@e11 button "` + strings.Repeat("가", 100) + `…"`},
@@ -242,6 +244,125 @@ func TestShownLeavesOutChildrenThatRepeatTheirParent(t *testing.T) {
 	}
 }
 
+func TestWebCheckboxesComeWithANoteAboutTheirState(t *testing.T) {
+	page := func() *Snapshot {
+		return &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: []Node{
+			{Ref: 1, Depth: 0, Role: "Heading", Text: "Order", Web: true},
+			{Ref: 2, Depth: 0, Role: "CheckBox", Desc: "Bacon", Flags: "c", Web: true},
+		}}}}
+	}
+	if got := Format(page(), Options{AgentDisplay: 2}); !strings.HasSuffix(got, webControlsNote) {
+		t.Errorf("Format() = %q, want the note about web checkboxes at the end", got)
+	}
+	if got, _ := Diff(page(), page(), Options{AgentDisplay: 2}); !strings.HasSuffix(got, "(no visible change)\n"+webControlsNote) {
+		t.Errorf("Diff() = %q, want the note after no visible change", got)
+	}
+	// A checkbox of an app says whether it is on, and needs no note.
+	native := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "app", Nodes: []Node{{Ref: 1, Role: "CheckBox", Text: "Bacon", Flags: "cx"}}}}}
+	if got := Format(native, Options{AgentDisplay: 2}); strings.Contains(got, "web page") {
+		t.Errorf("Format() of an app's checkbox = %q", got)
+	}
+}
+
+func TestLongWebPageIsListedFromWhatIsInView(t *testing.T) {
+	words := strings.Repeat("word ", 12) // 60 characters
+	page := func(above, inView, below int) []Node {
+		nodes := []Node{{Ref: 1, Depth: 0, Role: "WebView", Y: 1000, H: 2000, Flags: "s"}}
+		ref := 2
+		add := func(n int, y, h int) {
+			for i := 0; i < n; i++ {
+				nodes = append(nodes, Node{Ref: ref, Depth: 1, Role: "TextView", Text: fmt.Sprintf("%s%d.", words, ref), Y: y, H: h, W: 800, Web: true, Break: true})
+				ref++
+			}
+		}
+		add(above, 0, 0)     // squeezed flat against the top edge
+		add(inView, 900, 40) // in view
+		add(below, 2000, 0)  // squeezed flat against the bottom edge
+		return append(nodes, Node{Ref: 9999, Depth: 0, Role: "Button", Text: "Toolbar", Flags: "c"})
+	}
+
+	// A short page comes whole, also the part above the view.
+	small := page(5, 10, 5)
+	if kept, above, below := PageWindow(small, WebBudget, false); len(kept) != len(small) || above+below != 0 {
+		t.Errorf("short page: kept %d of %d, above %d, below %d", len(kept), len(small), above, below)
+	}
+
+	// A long one starts at what is in view and stops at the budget. What is not part of the page stays.
+	long := page(50, 100, 400)
+	kept, above, below := PageWindow(long, WebBudget, false)
+	if above != 50 || below == 0 || below >= 400 {
+		t.Errorf("long page: above %d (want 50), below %d (want some of the 400)", above, below)
+	}
+	if kept[0].Ref != 1 || kept[1].Ref != 52 || kept[len(kept)-1].Ref != 9999 {
+		t.Errorf("long page keeps refs %d, %d ... %d; want the web view, the first element in view, and the toolbar", kept[0].Ref, kept[1].Ref, kept[len(kept)-1].Ref)
+	}
+	text := Format(&Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "com.android.chrome", Nodes: long}}}, Options{AgentDisplay: 2})
+	if !strings.Contains(text, "50 elements above it and") || !strings.Contains(text, "observe with more") {
+		t.Errorf("Format() of a long page lacks the note about what is left out:\n%.300s", text[len(text)-300:])
+	}
+	if len(text) > 2*WebBudget {
+		t.Errorf("Format() of a long page is %d characters", len(text))
+	}
+
+	// Hidden helpers of a page have no size at all and sit in the corner: they are not "above".
+	helper := append([]Node{long[0], {Ref: 5000, Depth: 1, Role: "Button", ID: "menu", Web: true, Flags: "c"}}, long[1:]...)
+	if kept, above, _ := PageWindow(helper, WebBudget, false); above != 50 || kept[1].Ref != 5000 {
+		t.Errorf("page with a hidden helper: above %d (want 50), second kept ref %d (want the helper)", above, kept[1].Ref)
+	}
+
+	// Reading on after a scroll: of the elements not listed yet, those above the view are left out as well.
+	rest, above, _ := PageWindowOf(long, long[1:20], WebBudget)
+	if len(rest) != 0 || above != 19 {
+		t.Errorf("reading on: kept %d, above %d; want nothing kept of 19 elements above the view", len(rest), above)
+	}
+}
+
+func TestRowsOfTextsAreOneLine(t *testing.T) {
+	nodes := []Node{
+		{Ref: 1, Depth: 0, Role: "RecyclerView", Flags: "s"},
+		// A setting and its value.
+		{Ref: 2, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 3, Depth: 2, Role: "TextView", Text: "Screen mode"},
+		{Ref: 4, Depth: 2, Role: "TextView", Text: "Vivid"},
+		// A menu entry.
+		{Ref: 5, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 6, Depth: 2, Role: "TextView", Text: "Delete"},
+		// A switch in the row does something else than the row: its lines stay.
+		{Ref: 7, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 8, Depth: 2, Role: "TextView", Text: "Eye comfort shield"},
+		{Ref: 9, Depth: 2, Role: "Switch", Flags: "cx"},
+		// A row that cannot be tapped stays as it is.
+		{Ref: 10, Depth: 1, Role: "LinearLayout", ID: "header"},
+		{Ref: 11, Depth: 2, Role: "TextView", Text: "Brightness"},
+		// A text that can be tapped by itself stays too.
+		{Ref: 12, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 13, Depth: 2, Role: "TextView", Text: "Learn more", Flags: "c"},
+		// An icon that carries the label, and the same words again as text.
+		{Ref: 14, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 15, Depth: 2, Role: "View", Desc: "Directions"},
+		{Ref: 16, Depth: 1, Role: "LinearLayout", Flags: "c"},
+		{Ref: 17, Depth: 2, Role: "ImageView", Desc: "Offers"},
+		{Ref: 18, Depth: 2, Role: "TextView", Text: "Offers"},
+	}
+	want := []string{
+		"@e1 list [scroll]",
+		` @e2 group "Screen mode | Vivid" [tap]`,
+		` @e5 group "Delete" [tap]`,
+		" @e7 group [tap]",
+		`  @e8 text "Eye comfort shield"`,
+		"  @e9 switch [off]",
+		" @e10 group #header",
+		`  @e11 text "Brightness"`,
+		" @e12 group [tap]",
+		`  @e13 text "Learn more" [tap]`,
+		` @e14 group "Directions" [tap]`,
+		` @e16 group "Offers" [tap]`,
+	}
+	if got := Lines(nodes, false); !reflect.DeepEqual(got, want) {
+		t.Errorf("Lines()\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestDiffShowsTheScreenWhenRowsChangePlaces(t *testing.T) {
 	row := func(ref int, name string) Node { return Node{Ref: ref, Depth: 0, Role: "TextView", Text: name} }
 	prev := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "clock", Nodes: []Node{row(1, "San Francisco"), row(2, "Seoul"), row(3, "London")}}}}
@@ -266,8 +387,9 @@ func TestWebTextIsJoinedIntoProse(t *testing.T) {
 		// A menu: links in one block.
 		link(2, "Article"),
 		link(3, "Talk"),
-		{Ref: 4, Depth: 1, Role: "Button", Text: "Search", Flags: "c"},
-		text(5, "Seoul"),
+		// A button is a block of its own, as the phone-side server marks it, and short blocks share a line.
+		{Ref: 4, Depth: 1, Role: "Button", Text: "Search", Flags: "c", Break: true},
+		{Ref: 5, Depth: 1, Role: "TextView", Text: "Seoul", Break: true},
 		text(6, ", officially"),
 		link(7, "Seoul Special Metropolitan City"),
 		text(8, ", is the"),
@@ -286,8 +408,7 @@ func TestWebTextIsJoinedIntoProse(t *testing.T) {
 	want := strings.Join([]string{
 		"# agent screen: com.android.chrome",
 		"@e1 web [scroll]",
-		` @e2 text "{@e2 Article} {@e3 Talk}"`,
-		` @e4 button "Search"`,
+		` @e2 text "{@e2 Article} {@e3 Talk} | {@e4 Search}"`,
 		` @e5 text "Seoul, officially {@e7 Seoul Special Metropolitan City}, is the {@e9 capital} of {@e11 South Korea}."`,
 		` @e13 input hint="Search Wikipedia"`,
 		` @e14 text "Alone after the field"`,
@@ -423,5 +544,76 @@ func TestGolden(t *testing.T) {
 	}
 	if count < 50 {
 		t.Errorf("only %d golden cases read", count)
+	}
+}
+
+func TestALongTextIsListedWholeInSeveralLines(t *testing.T) {
+	sentence := "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor. "
+	para := strings.TrimSpace(strings.Repeat(sentence, 5))  // about 390 characters
+	long := strings.TrimSpace(strings.Repeat(sentence, 20)) // about 1,560 characters, no line break
+	nodes := []Node{
+		{Ref: 1, Role: "WebView", Flags: "s", Y: 1000, W: 1080, H: 2000},
+		{Ref: 2, Depth: 1, Role: "TextView", Text: "\n" + para + "\n" + para + " Second.\n" + para + " Third.", Web: true, Y: 500, W: 900, H: 600},
+		{Ref: 3, Depth: 1, Role: "TextView", Text: long, Web: true, Break: true, Y: 1500, W: 900, H: 600},
+		{Ref: 4, Depth: 1, Role: "TextView", Text: "Short.", Web: true, Break: true, Y: 1900, W: 900, H: 40},
+	}
+	lines := render(nodes, false)
+	var got []string
+	for _, l := range lines {
+		got = append(got, l.text)
+	}
+	text := strings.Join(got, "\n")
+	if strings.Contains(text, `…"`) {
+		t.Fatalf("a text within the limit was cut:\n%s", text)
+	}
+	// Three paragraphs are three lines of the same element, and each ends where the paragraph does.
+	if n := strings.Count(text, `@e2 text "Lorem`); n != 3 {
+		t.Fatalf("want 3 lines for the three paragraphs, got %d:\n%s", n, text)
+	}
+	mustHave := []string{`tempor. Second."`, `tempor. Third."`, `@e4 text "Short."`}
+	for _, want := range mustHave {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	// One long paragraph is cut at the ends of sentences, and nothing of it is lost.
+	var rejoined []string
+	for _, l := range lines {
+		if l.ref == 3 {
+			if !strings.HasSuffix(l.text, `tempor."`) {
+				t.Errorf("a piece does not end with a sentence: %s", l.text)
+			}
+			piece := strings.TrimSuffix(strings.TrimPrefix(l.text, `@e3 text "`), `"`)
+			// Every piece after the first says that it goes on from the line before.
+			if (len(rejoined) > 0) != strings.HasPrefix(piece, "…") {
+				t.Errorf("piece %d starts wrong: %.20s", len(rejoined)+1, piece)
+			}
+			rejoined = append(rejoined, strings.TrimPrefix(piece, "…"))
+		}
+	}
+	if len(rejoined) < 2 || strings.Join(rejoined, " ") != long {
+		t.Errorf("the long paragraph came back as %d pieces that do not add up to it", len(rejoined))
+	}
+
+	// Outside a web page the same holds, up to LongTextLimit.
+	huge := strings.TrimSpace(strings.Repeat(sentence, 100))
+	native := render([]Node{{Ref: 9, Role: "TextView", Text: huge}}, false)
+	total := 0
+	for _, l := range native {
+		total += len(l.text)
+	}
+	last := native[len(native)-1].text
+	if total < LongTextLimit || total > LongTextLimit+40*len(native) || !strings.HasSuffix(last, `…"`) {
+		t.Errorf("a text past the limit: %d characters in %d lines, ending %q", total, len(native), last[len(last)-12:])
+	}
+
+	// A change in such a text is one change, with all its lines.
+	changed := append([]Node(nil), nodes...)
+	changed[2].Text = long + " And more."
+	prev := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "p", Nodes: nodes}}}
+	next := &Snapshot{Windows: []Window{{Display: 2, Type: "app", Pkg: "p", Nodes: changed}}}
+	diff, _ := Diff(prev, next, Options{AgentDisplay: 2})
+	if strings.Count(diff, "~ @e3") != 1 || !strings.Contains(diff, "And more.") || strings.Contains(diff, "@e2") {
+		t.Errorf("diff of a long text that grew:\n%s", diff)
 	}
 }

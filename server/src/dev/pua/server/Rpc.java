@@ -28,7 +28,18 @@ final class Rpc {
     private static final long LABEL_TIMEOUT_MS = 3000;
     private static final int MAX_STEPS = 30;
     private static final int MAX_FIND_SCROLLS = 12;
+    /** How many of the elements a failed search scrolled past it names. */
+    private static final int MAX_PASSED_NAMES = 12;
     private static final long SETTLE_TIMEOUT_MS = 3000;
+    // Chrome hands over what changed on a page in batches, a few hundred milliseconds after the fact.
+    private static final java.util.Set<String> BROWSERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.microsoft.emmx",
+            "com.brave.browser", "com.naver.whale", "com.opera.browser", "com.duckduckgo.mobile.android"));
+    private static final long LOADING_WAIT_MS = 3000;
+    /** A screen with no more elements than this, right after an app was opened, is taken for its splash. */
+    private static final int SPLASH_ELEMENTS = 1;
+    private static final long WEB_QUIET_MS = 450;
+    private static final long WEB_FIRST_EVENT_MS = 600;
     private static final long OPEN_TIMEOUT_MS = 6000;
 
     private static final Map<String, Integer> KEYS = new HashMap<>();
@@ -50,6 +61,15 @@ final class Rpc {
         KEYS.put("dpad_down", KeyEvent.KEYCODE_DPAD_DOWN);
         KEYS.put("dpad_left", KeyEvent.KEYCODE_DPAD_LEFT);
         KEYS.put("dpad_right", KeyEvent.KEYCODE_DPAD_RIGHT);
+        KEYS.put("space", KeyEvent.KEYCODE_SPACE);
+        KEYS.put("page_up", KeyEvent.KEYCODE_PAGE_UP);
+        KEYS.put("page_down", KeyEvent.KEYCODE_PAGE_DOWN);
+        // The keyboard's Home and End: the top and the end of a web page, or of the line in a text field. Not
+        // "home", which is the phone's home button.
+        KEYS.put("page_top", KeyEvent.KEYCODE_MOVE_HOME);
+        KEYS.put("page_end", KeyEvent.KEYCODE_MOVE_END);
+        KEYS.put("move_home", KeyEvent.KEYCODE_MOVE_HOME);
+        KEYS.put("move_end", KeyEvent.KEYCODE_MOVE_END);
     }
 
     private final Automation automation;
@@ -57,10 +77,25 @@ final class Rpc {
     private final Server server;
     private int[] mainSize;
 
+    final Power power;
+
     Rpc(Automation automation, Displays displays, Server server) {
         this.automation = automation;
         this.displays = displays;
         this.server = server;
+        this.power = new Power(automation.input);
+    }
+
+    /** Requests that read or act on a screen, and so need the phone's screen to be on. */
+    private static final java.util.Set<String> NEEDS_SCREEN = new java.util.HashSet<>(java.util.Arrays.asList(
+            "observe", "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "screenshot"));
+
+    Object call(String method, JSONObject p) throws Exception {
+        boolean woke = NEEDS_SCREEN.contains(method) && !(paused && ACTIONS.contains(method)) && power.ensureAwake();
+        Object result = dispatch(method, p);
+        // Say so once the phone had to be woken: its screen is on now, which the owner may notice.
+        if (woke && result instanceof JSONObject) ((JSONObject) result).put("wokePhone", true);
+        return result;
     }
 
     /** What an action did: the display it acted on, when it started, and details for the agent. */
@@ -69,6 +104,15 @@ final class Rpc {
         long since;
         final JSONObject info = new JSONObject();
         long timeoutMs = SETTLE_TIMEOUT_MS;
+        /** A web page reports a change some time after it happened, so actions on one wait longer for quiet. */
+        boolean web;
+        /** A link into an app (a search, a place) shows its window first and its results a moment later. */
+        boolean loading;
+        /** Set for open: the app may still be starting when its window is there. */
+        boolean opened;
+        /** The element a tap went to, and the ref mark from before it (see Automation.refMark). 0 when not a tap. */
+        int tapped;
+        int refMark;
 
         Done(int display, long since) {
             this.display = display;
@@ -79,10 +123,15 @@ final class Rpc {
     /** Set by the owner with "pause". While it is set the agent can read screens but not act. */
     private volatile boolean paused;
 
+    /** The owner's pause, taken at once: it does not wait for the request that is running. */
+    void pauseNow() {
+        paused = true;
+    }
+
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
             "act", "tap", "double_tap", "pinch", "swipe", "scroll", "key", "open", "wait", "batch", "handoff"));
 
-    Object call(String method, JSONObject p) throws Exception {
+    private Object dispatch(String method, JSONObject p) throws Exception {
         if (paused && ACTIONS.contains(method)) {
             throw new RpcError("paused", "the owner paused the agent. Do nothing on the phone until the owner resumes it; tell the owner you are waiting");
         }
@@ -117,6 +166,10 @@ final class Rpc {
                 return new JSONObject().put("apps", displays.targets.apps());
             case "screenshot": {
                 int d = display(p, true);
+                String blocked = automation.blockedOn(d);
+                if (blocked != null) {
+                    throw new RpcError("blocked_app", blocked + " is on that screen and is blocked for agents, so no screenshot is taken");
+                }
                 int maxWidth = p.optInt("maxWidth", 720);
                 byte[] jpeg = displays.screenshot(d, maxWidth, p.optInt("quality", 70));
                 int[] size = mainSize();
@@ -133,6 +186,18 @@ final class Rpc {
                 return displayInfo(p);
             case "debug_events":
                 return automation.events.recentEvents(p.optLong("ms", 5000));
+            case "debug_node": {
+                // Everything Android says about one element, for finding where an app keeps a label.
+                android.view.accessibility.AccessibilityNodeInfo n = automation.node(parseRef(p.get("ref")));
+                JSONObject extras = new JSONObject();
+                if (n.getExtras() != null) for (String k : n.getExtras().keySet()) extras.put(k, String.valueOf(n.getExtras().get(k)));
+                return new JSONObject().put("node", n.toString()).put("extras", extras)
+                        .put("state", String.valueOf(n.getStateDescription())).put("tooltip", String.valueOf(n.getTooltipText()));
+            }
+            case "debug_scrollables":
+                return new JSONObject().put("candidates", automation.scroller.describeCandidates(display(p, true)));
+            case "debug_tree":
+                return new JSONObject().put("tree", automation.rawTree(display(p, true)));
             case "debug_borrow":
                 displays.markBorrowed(p.getInt("task"));
                 return new JSONObject().put("ok", true);
@@ -142,6 +207,7 @@ final class Rpc {
                 Policy.set(p);
                 return new JSONObject().put("ok", true);
             case "config": {
+                Displays.assumeLocked = p.optBoolean("assumeLocked", Displays.assumeLocked);
                 QUIET_MS = p.optLong("quietMs", QUIET_MS);
                 TRANSITION_QUIET_MS = p.optLong("transitionQuietMs", TRANSITION_QUIET_MS);
                 FIRST_EVENT_MS = p.optLong("firstEventMs", FIRST_EVENT_MS);
@@ -183,7 +249,52 @@ final class Rpc {
 
     /** Settles after an action and returns the new screen with the action's details. */
     private JSONObject finish(Done d) throws Exception {
-        JSONObject s = settled(d.display, d.since, d.timeoutMs);
+        if (d.loading) {
+            // Settle on the window, then keep settling for as long as more keeps arriving (a splash, then a page,
+            // then its results), until nothing has come for 800 ms or four seconds have passed.
+            automation.events.settle(d.display, d.since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, d.timeoutMs);
+            long begun = automation.events.now();
+            while (automation.events.now() - begun < 4000) {
+                long waited = automation.events.settle(d.display, automation.events.now(), TRANSITION_QUIET_MS, TRANSITION_QUIET_MS, 800, SETTLE_TIMEOUT_MS);
+                if (waited >= 800 && !automation.events.since(d.display, automation.events.now() - 800)) break;
+            }
+            d.since = automation.events.now() - 1;
+        }
+        JSONObject s = settled(d.display, d.since, d.timeoutMs, d.web);
+        if (d.tapped > 0 && d.timeoutMs > 0 && midTransition(s, d.tapped, d.refMark)) {
+            // The tapped element is gone and nothing new has come: the screen was read between two states, as a
+            // card that opens into an editor is. Give it a moment and read again.
+            android.os.SystemClock.sleep(300);
+            long extra = automation.events.now();
+            JSONObject again = settled(d.display, extra, SETTLE_TIMEOUT_MS, d.web);
+            again.put("settledMs", s.optLong("settledMs") + 300 + again.optLong("settledMs"));
+            s = again;
+        }
+        if (d.opened && elements(s) <= SPLASH_ELEMENTS) {
+            // An app that has just started shows its window before it has drawn anything (a splash). Reading it now
+            // gives an empty screen, so wait for it to fill, but for no more than three seconds in all: some
+            // splashes animate without end, and some first screens really are that bare.
+            long begun = automation.events.now();
+            long budget = 3000;
+            while (elements(s) <= SPLASH_ELEMENTS) {
+                long left = budget - (automation.events.now() - begun);
+                if (left < 200) break;
+                automation.events.settle(d.display, automation.events.now(), TRANSITION_QUIET_MS, TRANSITION_QUIET_MS, Math.min(800, left), left);
+                left = Math.max(200, budget - (automation.events.now() - begun));
+                JSONObject again = settled(d.display, automation.events.now(), Math.min(left, 600), d.web);
+                again.put("settledMs", s.optLong("settledMs") + (automation.events.now() - begun));
+                s = again;
+            }
+        }
+        if (d.web && d.timeoutMs > 0 && pageNotThereYet(s)) {
+            // A tap on a link went to a new page, and the browser shows an empty web view until it has it. Wait
+            // for the page the same way an opened link is waited for.
+            long begun = automation.events.now();
+            automation.waitForWebContent(d.display, 4000, true);
+            JSONObject again = settled(d.display, automation.events.now(), SETTLE_TIMEOUT_MS, true);
+            again.put("settledMs", s.optLong("settledMs") + (automation.events.now() - begun));
+            s = again;
+        }
         for (java.util.Iterator<String> it = d.info.keys(); it.hasNext(); ) {
             String k = it.next();
             s.put(k, d.info.get(k));
@@ -191,9 +302,58 @@ final class Rpc {
         return s;
     }
 
+    /** How many elements a read holds, over all its windows. */
+    private static int elements(JSONObject screen) {
+        JSONArray windows = screen.optJSONArray("windows");
+        int count = 0;
+        for (int i = 0; windows != null && i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes != null) count += nodes.length();
+        }
+        return count;
+    }
+
+    /** Whether a read shows a browser's empty web view and no element of a web page. */
+    private static boolean pageNotThereYet(JSONObject screen) {
+        JSONArray windows = screen.optJSONArray("windows");
+        if (windows == null) return false;
+        boolean placeholder = false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.optJSONObject(j);
+                if (n.optBoolean("web")) return false;
+                if ("Web View".equals(n.optString("desc"))) placeholder = true;
+            }
+        }
+        return placeholder;
+    }
+
+    /** Whether a read after a tap shows neither the tapped element nor any element that was not there before. */
+    private static boolean midTransition(JSONObject screen, int tapped, int refMark) {
+        JSONArray windows = screen.optJSONArray("windows");
+        if (windows == null) return false;
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            if (nodes == null) continue;
+            for (int j = 0; j < nodes.length(); j++) {
+                int ref = nodes.optJSONObject(j).optInt("ref");
+                if (ref == tapped || ref >= refMark) return false;
+            }
+        }
+        return true;
+    }
+
     /** Performs one action without reading the screen afterwards. */
     private Done perform(String method, JSONObject p) throws Exception {
         pointsFromRefs(method, p);
+        boolean touch = "tap".equals(method) || "double_tap".equals(method) || "pinch".equals(method) || "swipe".equals(method);
+        if (touch && Displays.keyguardLocked()) {
+            // Android drops injected touches while the phone is locked. Saying so beats a gesture that silently
+            // does nothing.
+            throw new RpcError("phone_locked", "the phone is locked, and a locked phone takes no touches. Act on elements by ref or label instead (act), or ask the owner to unlock the phone");
+        }
         switch (method) {
             case "act":
                 return act(p);
@@ -204,13 +364,20 @@ final class Rpc {
                 long hold = p.optLong("holdMs", 40);
                 if (hold > 40) automation.input.press(p.getInt("x"), p.getInt("y"), d, hold);
                 else automation.input.tap(p.getInt("x"), p.getInt("y"), d);
+                if (hold <= 40 && automation.webOnScreen()) automation.input.tappedWeb(d);
                 return done;
             }
             case "double_tap": {
                 int d = display(p, true);
                 automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
                 Done done = new Done(d, automation.events.now());
-                automation.input.doubleTap(p.getInt("x"), p.getInt("y"), d);
+                // The first tap can bring something up under the same point (a confirmation), so what is there is
+                // checked again before the second one.
+                automation.input.tap(p.getInt("x"), p.getInt("y"), d);
+                android.os.SystemClock.sleep(40);
+                automation.clearCache();
+                automation.guard.checkPoint(d, p.getInt("x"), p.getInt("y"));
+                automation.input.tap(p.getInt("x"), p.getInt("y"), d);
                 return done;
             }
             case "pinch": {
@@ -232,6 +399,7 @@ final class Rpc {
                     done.since = automation.events.now();
                 } else {
                     automation.input.swipe(p.getInt("x1"), p.getInt("y1"), p.getInt("x2"), p.getInt("y2"), p.optLong("durationMs", 300), d);
+                    done.web = automation.webOnScreen();
                 }
                 return done;
             }
@@ -239,6 +407,8 @@ final class Rpc {
                 int d = display(p, true);
                 Done done = new Done(d, automation.events.now());
                 done.info.put("moved", automation.scroller.scrollScreen(d, !"up".equals(p.optString("direction", "down"))));
+                // A web page says where its elements are a little late: wait for that before reading the new view.
+                done.web = automation.webOnScreen();
                 return done;
             }
             case "key":
@@ -247,12 +417,20 @@ final class Rpc {
                 int d = display(p, true);
                 Done done = new Done(d, automation.events.now());
                 done.timeoutMs = OPEN_TIMEOUT_MS;
+                done.opened = true;
                 JSONObject r = displays.open(p.getString("target"), d);
                 String pkg = r.optString("package", "");
+                String link = p.getString("target").trim().toLowerCase(java.util.Locale.ROOT);
                 if (!pkg.isEmpty() && !automation.waitForWindow(pkg, d, OPEN_TIMEOUT_MS)) {
                     r.put("windowTimedOut", true);
                     // Some apps refuse other displays and come up on the owner's screen instead.
                     if (d != 0 && displays.displayOfPackage(pkg) == 0) r.put("openedOnMain", true);
+                } else if (link.startsWith("http://") || link.startsWith("https://")) {
+                    // A browser's window is there before its page is: wait for the page, so the answer has it.
+                    automation.waitForWebContent(d, 4000, BROWSERS.contains(pkg));
+                    done.web = true;
+                } else if (link.contains("://")) {
+                    done.loading = true;
                 }
                 for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) {
                     String k = it.next();
@@ -278,11 +456,24 @@ final class Rpc {
             int[] c = automation.center(ref);
             p.put("x", c[0]).put("y", c[1]).put("x1", c[0]).put("y1", c[1]);
             if (!p.has("display")) p.put("display", automation.displayOf(ref));
+            else sameScreen(ref, display(p, true));
         }
         if (p.has("ref2") && !p.has("x2")) {
             int[] c = automation.center(parseRef(p.get("ref2")));
             p.put("x2", c[0]).put("y2", c[1]);
         }
+    }
+
+    /**
+     * A ref belongs to the screen it was read from. A call for one screen with a ref from the other is refused: an
+     * agent that read the owner's screen and then acts without saying so would be tapping in front of the owner.
+     */
+    private void sameScreen(int ref, int asked) throws RpcError {
+        int has = automation.displayOf(ref);
+        if (has < 0 || has == asked) return;
+        throw new RpcError("other_screen", "@e" + ref + " is on " + (has == 0 ? "the owner's main screen" : "the agent screen")
+                + ", and this call is for " + (asked == 0 ? "the main screen" : "the agent screen")
+                + ". Use display \"" + (has == 0 ? "main" : "agent") + "\" to act on it there");
     }
 
     private Done act(JSONObject p) throws Exception {
@@ -295,15 +486,24 @@ final class Rpc {
             ref = automation.focusedField(display(p, true));
         } else {
             ref = p.getInt("ref");
+            if (p.has("display")) {
+                automation.node(ref);
+                sameScreen(ref, display(p, true));
+            }
         }
         Done done = new Done(automation.displayOf(ref), automation.events.now());
         String action = p.optString("action", "click");
+        if ("click".equals(action) || "tap".equals(action)) {
+            done.tapped = ref;
+            done.refMark = automation.refMark();
+        }
         String via = "accessibility";
         switch (action) {
             case "click":
             case "tap":
                 via = automation.click(ref, false);
                 done.since = Math.max(done.since, automation.actedAt);
+                done.web = automation.actedOnWeb;
                 break;
             case "long_click":
             case "long_press":
@@ -317,13 +517,22 @@ final class Rpc {
                 done.info.put("textVia", automation.text.type(ref, p.getString("text"), p.optString("method", "auto")));
                 break;
             case "scroll_down":
-                automation.scroller.scroll(ref, true);
+                done.info.put("moved", automation.scroller.scroll(ref, true));
+                done.web = automation.webOnScreen();
                 break;
             case "scroll_up":
-                automation.scroller.scroll(ref, false);
+                done.info.put("moved", automation.scroller.scroll(ref, false));
+                done.web = automation.webOnScreen();
                 break;
             default:
                 throw new RpcError("bad_action", "unknown action " + action);
+        }
+        if (via.startsWith("url:")) {
+            // A link on a locked phone: open where it leads instead of the touch it needs.
+            displays.open(via.substring(4), done.display);
+            done.since = automation.events.now();
+            done.timeoutMs = OPEN_TIMEOUT_MS;
+            via = "link";
         }
         done.info.put("via", via).put("ref", ref);
         return done;
@@ -395,35 +604,76 @@ final class Rpc {
         int d = display(p, true);
         String label = p.getString("label");
         boolean scroll = p.optBoolean("scroll", false);
+        // An element that only contains the words is not what was asked for: with scroll, look further down for
+        // one that is called that, and name the near one if there is none.
+        String near = null;
         try {
             return automation.findByLabel(d, label, scroll ? 600 : p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
         } catch (RpcError e) {
-            if (!scroll || !"label_not_found".equals(e.code)) throw e;
+            if (!scroll || !("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
+            if ("label_near".equals(e.code)) near = e.getMessage();
         }
+        // What can be tapped further down and was not on the screen at the start, in the order it came by.
+        java.util.Set<String> atStart = automation.searchedLabels();
+        java.util.Set<String> passed = new java.util.LinkedHashSet<>();
+        int scrolled = 0;
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
             long since = automation.events.now();
             boolean moved = automation.scroller.scrollScreen(d, true);
+            if (moved) scrolled++;
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
             try {
                 return automation.findByLabel(d, label, 300);
             } catch (RpcError e) {
-                if (!"label_not_found".equals(e.code)) throw e;
+                if (!("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
+                if (near == null && "label_near".equals(e.code)) near = e.getMessage();
             }
             if (!moved) break;
+            for (String name : automation.searchedLabels()) {
+                if (!atStart.contains(name)) passed.add(name);
+            }
         }
-        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, also after scrolling down to the end");
+        // Not there. A search must not leave the screen somewhere else: go back up as far as it went down.
+        for (int i = 0; i < scrolled; i++) {
+            long since = automation.events.now();
+            try {
+                if (!automation.scroller.scrollScreen(d, false)) break;
+            } catch (RpcError e) {
+                break;
+            }
+            automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+        }
+        String where = "also after scrolling down " + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started";
+        // An agent that guessed the name ("Remove" for "Move to trash") gets the names it could have asked for.
+        if (!passed.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            int shown = 0;
+            for (String name : passed) {
+                if (shown++ == MAX_PASSED_NAMES) break;
+                names.append(shown == 1 ? "" : ", ").append('"').append(name).append('"');
+            }
+            where += ". Further down it passed " + names + (passed.size() > MAX_PASSED_NAMES ? " and " + (passed.size() - MAX_PASSED_NAMES) + " more" : "");
+        }
+        if (near != null) throw new RpcError("label_near", near + ". Nothing with exactly that label was found, " + where);
+        throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" was found, " + where);
     }
 
     private Done key(JSONObject p) throws Exception {
         int d = display(p, true);
         String name = p.getString("key").toLowerCase(Locale.ROOT);
         Integer code = KEYS.get(name);
-        if (code == null) {
-            try {
-                code = Integer.parseInt(name);
-            } catch (NumberFormatException e) {
-                throw new RpcError("bad_key", "unknown key " + name + ". Known keys: " + KEYS.keySet());
-            }
+        boolean printable = code != null && code == KeyEvent.KEYCODE_SPACE;
+        if (code == null && name.matches("[a-z0-9]")) {
+            // A letter or a digit, for pages and games that listen for the key itself: typed text arrives without
+            // key events. Never a number taken as a raw key code: "5" would be the call key.
+            code = KeyEvent.keyCodeFromString("KEYCODE_" + name.toUpperCase(Locale.ROOT));
+            printable = true;
+        }
+        if (code == null || code == KeyEvent.KEYCODE_UNKNOWN) {
+            throw new RpcError("bad_key", "unknown key " + name + ". Known keys: " + new java.util.TreeSet<>(KEYS.keySet()) + ", and single letters and digits");
+        }
+        if (printable && automation.passwordFocused(d)) {
+            throw new RpcError("needs_owner", "this is a password field. Ask the owner to type it");
         }
         if (code == KeyEvent.KEYCODE_HOME && d != 0) {
             throw new RpcError("no_home", "the agent display has no home screen. Use open to start an app");
@@ -433,7 +683,15 @@ final class Rpc {
         }
         if (code == KeyEvent.KEYCODE_ENTER) automation.guard.checkEnter(d);
         Done done = new Done(d, automation.events.now());
-        automation.input.key(code, d);
+        try {
+            automation.input.key(code, d);
+        } catch (RpcError e) {
+            // Keys cannot be injected into some windows (a browser's Incognito tab, which is a secure window).
+            // Enter still has a way in: the focused field's own "done" action, which is what the key would do.
+            if (code != KeyEvent.KEYCODE_ENTER || !automation.imeEnter(d)) throw e;
+            done.info.put("via", "field");
+        }
+        done.web = automation.webOnScreen();
         return done;
     }
 
@@ -486,10 +744,21 @@ final class Rpc {
             if (!step.has("display") && p.has("display")) step.put("display", p.get("display"));
             JSONObject result = new JSONObject().put("step", i + 1).put("do", step.optString("do"));
             try {
-                String method = toMethod(step);
-                step.remove("pauseFrom");
-                if ("wait".equals(method) && last != null) step.put("pauseFrom", last.since);
-                Done done = perform(method, step);
+                // The owner's pause takes effect between steps, and a long batch keeps the phone awake as it goes.
+                if (paused) throw new RpcError("paused", "the owner paused the agent. Do nothing on the phone until the owner resumes it; tell the owner you are waiting");
+                power.ensureAwake();
+                String method;
+                Done done;
+                try {
+                    method = toMethod(step);
+                    step.remove("pauseFrom");
+                    if ("wait".equals(method) && last != null) step.put("pauseFrom", last.since);
+                    done = perform(method, step);
+                } catch (org.json.JSONException e) {
+                    // A step with a parameter missing: the steps before it ran, and the agent must be told so.
+                    String detail = e.getMessage() == null ? "" : e.getMessage().replace("No value for ", "missing parameter: ");
+                    throw new RpcError("bad_request", detail);
+                }
                 last = done;
                 result.put("ok", true);
                 for (java.util.Iterator<String> it = done.info.keys(); it.hasNext(); ) {
@@ -586,9 +855,35 @@ final class Rpc {
 
     /** Settles after an action that started at since, then returns the screen of the display it acted on. */
     private JSONObject settled(int display, long since, long timeoutMs) throws Exception {
-        long waited = automation.events.settle(display, since, QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, timeoutMs);
+        return settled(display, since, timeoutMs, false);
+    }
+
+    private JSONObject settled(int display, long since, long timeoutMs, boolean web) throws Exception {
+        long waited = automation.events.settle(display, since, web ? WEB_QUIET_MS : QUIET_MS, web ? WEB_QUIET_MS : TRANSITION_QUIET_MS,
+                web ? WEB_FIRST_EVENT_MS : FIRST_EVENT_MS, timeoutMs);
         boolean stillChanging = automation.events.stillChanging;
-        JSONObject screen = automation.observe(display).put("settledMs", waited).put("display", display);
+        JSONObject screen = automation.observe(display);
+        // A spinner on the screen means what the action asked for is still on its way. Wait for it to go, for a
+        // while: the answer should show the result, not the wait for it.
+        String loading = automation.loading;
+        if (loading != null && timeoutMs > 0) {
+            long begun = automation.events.now();
+            while (loading != null && automation.events.now() - begun < LOADING_WAIT_MS) {
+                android.os.SystemClock.sleep(200);
+                screen = automation.observe(display);
+                loading = automation.loading;
+            }
+            if (loading != null) {
+                // It never went: it belongs to this screen. Do not wait for it again.
+                automation.stuckLoading.add(loading);
+                System.out.println("loading indicator stays: " + loading);
+            } else {
+                automation.events.settle(display, automation.events.now(), QUIET_MS, TRANSITION_QUIET_MS, FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
+                screen = automation.observe(display);
+            }
+            waited += automation.events.now() - begun;
+        }
+        screen.put("settledMs", waited).put("display", display);
         if (stillChanging) screen.put("stillChanging", true);
         return screen;
     }
@@ -643,11 +938,16 @@ final class Rpc {
         JSONArray windows = screen.optJSONArray("windows");
         if (windows == null) return false;
         for (int i = 0; i < windows.length(); i++) {
+            // The window's title is shown to the agent too (a web page's title, a dialog's), so it counts.
+            if (windows.optJSONObject(i).optString("title").contains(text)) return true;
             JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
             if (nodes == null) continue;
             for (int j = 0; j < nodes.length(); j++) {
                 JSONObject n = nodes.optJSONObject(j);
-                if (n.optString("text").contains(text) || n.optString("desc").contains(text) || n.optString("hint").contains(text)) {
+                // What sits in a text field does not count: after typing a search, the wait is for its results,
+                // and the words just typed would end it at once.
+                boolean field = n.optString("flags").contains("e");
+                if ((!field && n.optString("text").contains(text)) || n.optString("desc").contains(text) || n.optString("hint").contains(text)) {
                     return true;
                 }
             }

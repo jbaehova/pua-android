@@ -3,6 +3,7 @@ bin/
 /pua-android
 /pua-android.exe
 server/build/
+site/dist/
 node_modules/
 .DS_Store
 

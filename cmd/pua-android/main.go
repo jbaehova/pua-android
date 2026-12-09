@@ -45,7 +45,7 @@ Commands:
   type <ref|label> <text>      Append text to a field
   set-text <ref|label> <text>  Replace the text of a field
   scroll [down|up] [<ref>]     Scroll an element, or the screen
-  key <name>                   back, enter, delete, tab, search, escape; home and recents on --main
+  key <name>                   back, enter, delete, tab, search, escape, page_end, page_top; home and recents on --main
   tap-xy <x> <y>               Tap at coordinates
   swipe <x1> <y1> <x2> <y2>    Swipe between two points
   drag <x1> <y1> <x2> <y2>     Hold, then move: reorders rows and moves things
@@ -145,7 +145,7 @@ func run(argv []string) error {
 	case "mcp":
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		return mcpserver.Run(ctx, serial)
+		return mcpserver.Run(ctx, serial, version)
 	case "setup":
 		_, printOnly := a.flags["print"]
 		return setup(serial, printOnly)
@@ -391,11 +391,13 @@ func loadLast(s *session.Session) {
 
 func saveLast(s *session.Session) {
 	file := cacheFile(s.Phone.Serial)
-	if os.MkdirAll(filepath.Dir(file), 0o755) != nil {
+	// The file holds what was on the phone's screen: for this user only.
+	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
 		return
 	}
 	data, err := json.Marshal(saved{StartedAt: s.Phone.Hello.StartedAt, AgentDisplay: s.Phone.Hello.AgentDisplay, Last: s.Last})
 	if err == nil {
-		os.WriteFile(file, data, 0o644)
+		os.WriteFile(file, data, 0o600)
+		os.Chmod(file, 0o600)
 	}
 }

@@ -34,11 +34,35 @@ final class Input {
         this.ua = ua;
     }
 
+    /** A touch that follows a tap on a web page waits until this long after it. */
+    private static final long WEB_TAP_GAP_MS = 400;
+    private volatile long webTapAt;
+    private volatile int webTapDisplay = -1;
+
+    /** Says that the touch that has just gone to this display was a tap on a web page. */
+    void tappedWeb(int display) {
+        webTapAt = SystemClock.uptimeMillis();
+        webTapDisplay = display;
+    }
+
+    /**
+     * A page that zooms on a double tap holds each tap back for the double-tap time (300 ms), and the tap is lost
+     * when another touch lands in that time: near it the two become a zoom, anywhere else the first is dropped.
+     * So a touch that follows a tap on a web page waits that time out.
+     */
+    private void clearOfWebTap(int display) {
+        if (display != webTapDisplay) return;
+        long wait = webTapAt + WEB_TAP_GAP_MS - SystemClock.uptimeMillis();
+        if (wait > 0) SystemClock.sleep(wait);
+        webTapDisplay = -1;
+    }
+
     void tap(int x, int y, int display) throws Exception {
         press(x, y, display, 40);
     }
 
     void press(int x, int y, int display, long holdMs) throws Exception {
+        clearOfWebTap(display);
         long down = SystemClock.uptimeMillis();
         inject(motion(down, down, MotionEvent.ACTION_DOWN, x, y, display));
         if (holdMs > 60) SystemClock.sleep(holdMs);
@@ -46,6 +70,7 @@ final class Input {
     }
 
     void swipe(int x1, int y1, int x2, int y2, long durationMs, int display) throws Exception {
+        clearOfWebTap(display);
         long down = SystemClock.uptimeMillis();
         inject(motion(down, down, MotionEvent.ACTION_DOWN, x1, y1, display));
         int steps = (int) Math.max(5, durationMs / 16);
@@ -61,6 +86,7 @@ final class Input {
 
     /** Press, hold until the app picks the thing up, move, and let go: for reordering rows and moving sliders. */
     void drag(int x1, int y1, int x2, int y2, int display) throws Exception {
+        clearOfWebTap(display);
         long down = SystemClock.uptimeMillis();
         inject(motion(down, down, MotionEvent.ACTION_DOWN, x1, y1, display));
         SystemClock.sleep(650);
@@ -90,6 +116,7 @@ final class Input {
      * toDist larger than fromDist zooms in.
      */
     void pinch(int x, int y, int fromDist, int toDist, long durationMs, int display) throws Exception {
+        clearOfWebTap(display);
         long down = SystemClock.uptimeMillis();
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[2];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[2];
@@ -138,6 +165,19 @@ final class Input {
         long now = SystemClock.uptimeMillis();
         KeyEvent downEv = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0);
         KeyEvent upEv = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0);
+        if (display >= 0) {
+            setDisplayId(downEv, display);
+            setDisplayId(upEv, display);
+        }
+        inject(downEv);
+        inject(upEv);
+    }
+
+    /** Presses a key with Ctrl held, as a hardware keyboard does: Ctrl+A selects everything in most editors. */
+    void ctrlKey(int keyCode, int display) throws Exception {
+        long now = SystemClock.uptimeMillis();
+        KeyEvent downEv = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+        KeyEvent upEv = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
         if (display >= 0) {
             setDisplayId(downEv, display);
             setDisplayId(upEv, display);

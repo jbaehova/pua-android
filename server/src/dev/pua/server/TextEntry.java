@@ -56,6 +56,7 @@ final class TextEntry {
     private String enterText(int ref, String text, boolean append, String method) throws Exception {
         AccessibilityNodeInfo named = a.node(ref);
         if (!named.isEditable() && named.getRangeInfo() != null) return setSlider(named, text, a.displayOf(ref));
+        if (!named.isEditable() && "slider".equals(webRole(named))) return setWebSlider(named, text);
         AccessibilityNodeInfo n = editable(named);
         if (Policy.isBlocked(str(n.getPackageName()))) {
             throw new RpcError("blocked_app", n.getPackageName() + " is blocked for agents");
@@ -64,6 +65,8 @@ final class TextEntry {
             throw new RpcError("needs_owner", "this is a password field. Ask the owner to type it");
         }
         int display = a.displayOf(ref);
+        // A field of a web page only takes input after a real touch: the focus action alone does not give it the keyboard's attention.
+        if (webRole(n) != null && !n.isFocused() && !"set".equals(method)) a.touch(n, display);
         String current = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
         if (inNumberPicker(n) && !"set".equals(method)) {
             return enterPicker(n, current, text, display);
@@ -82,12 +85,14 @@ final class TextEntry {
                 focus(n);
                 if (!append && !current.isEmpty()) setTextOn(n, "");
                 else moveCursorToEnd(n, current.length());
+                keysGoTo(n, display);
                 a.input.typeKeys(text, display);
                 break;
             case "paste":
                 focus(n);
                 if (!append && !current.isEmpty()) setTextOn(n, "");
                 else moveCursorToEnd(n, current.length());
+                keysGoTo(n, display);
                 Clipboards.paste(a.input, n, text, display);
                 break;
             default:
@@ -97,30 +102,43 @@ final class TextEntry {
     }
 
     private String enterAuto(AccessibilityNodeInfo n, String current, String text, boolean append, int display) throws Exception {
-        String expected = append ? current + text : text;
+        // What an editor keeps at the end of its text for itself (a line break in Google Docs) is not something
+        // the new text comes after.
+        String expected = append ? plain(current) + text : text;
+        String whole = append ? current + text : text;
         focus(n);
         if (append) moveCursorToEnd(n, current.length());
-        else select(n, 0, current.length());
+        else selectAll(n, current, display);
         try {
+            keysGoTo(n, display);
             Clipboards.paste(a.input, n, text, display);
             if (hasText(n, expected)) return "paste";
+            // The paste action was accepted and nothing came of it: press the paste key instead.
+            n.refresh();
+            String after = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
+            if (after.equals(current)) {
+                keysGoTo(n, display);
+                Clipboards.paste(a.input, n, text, display, true);
+                if (hasText(n, expected)) return "paste";
+            }
         } catch (Throwable t) {
             System.out.println("paste failed: " + t);
         }
         // Paste did not land. Select whatever is in the field and type the whole expected text over it.
         n.refresh();
         String now = n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
-        boolean typable = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(expected.toCharArray()) != null;
-        if (typable && !expected.isEmpty()) {
+        boolean typable = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(whole.toCharArray()) != null;
+        if (typable && !whole.isEmpty()) {
             select(n, 0, now.length());
             try {
-                a.input.typeKeys(expected, display);
+                keysGoTo(n, display);
+                a.input.typeKeys(whole, display);
                 if (hasText(n, expected)) return "keys";
             } catch (Throwable t) {
                 System.out.println("keys failed: " + t);
             }
         }
-        setTextOn(n, expected);
+        setTextOn(n, whole);
         return "set";
     }
 
@@ -168,6 +186,35 @@ final class TextEntry {
         a.input.tap(x, y, display);
         if (sliderAt(n, value, Math.max(step, (max - min) / 10f))) return "touch";
         throw new RpcError("action_failed", "the slider did not take the value. It now reads " + trim(current(n)));
+    }
+
+    /**
+     * Sets a slider of a web page. A browser without a screen reader running does not say what range such a slider
+     * has or where it stands, and mostly refuses the action that sets it. Then the answer says where its track is,
+     * so that the agent can tap the right point without a screenshot.
+     */
+    private String setWebSlider(AccessibilityNodeInfo n, String text) throws Exception {
+        if (Policy.isBlocked(str(n.getPackageName()))) {
+            throw new RpcError("blocked_app", n.getPackageName() + " is blocked for agents");
+        }
+        try {
+            Bundle b = new Bundle();
+            b.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.parseFloat(text.trim()));
+            if (n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+                    && n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), b)) {
+                return "progress";
+            }
+        } catch (NumberFormatException e) {
+            // Falls through to the same answer: where to tap.
+        }
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        int pad = Math.min(r.width(), r.height()) / 2;
+        String track = r.width() >= r.height()
+                ? "from x=" + (r.left + pad) + " (lowest) to x=" + (r.right - pad) + " (highest) at y=" + r.centerY()
+                : "from y=" + (r.bottom - pad) + " (lowest) to y=" + (r.top + pad) + " (highest) at x=" + r.centerX();
+        throw new RpcError("slider_needs_tap", "this slider of a web page does not report its range or its value, and cannot be set by value. "
+                + "Tap the point for the value you want with gesture: its track runs " + track + ". Then read the page for the result");
     }
 
     private static boolean sliderAt(AccessibilityNodeInfo n, float value, float tolerance) {
@@ -221,6 +268,7 @@ final class TextEntry {
         String now = field.getText() == null ? "" : field.getText().toString();
         int valueEnd = now.indexOf(',') >= 0 ? now.indexOf(',') : now.length();
         select(field, 0, valueEnd);
+        keysGoTo(n, display);
         a.input.typeKeys(digits, display);
         int wanted = Integer.parseInt(digits);
         long start = SystemClock.uptimeMillis();
@@ -266,11 +314,33 @@ final class TextEntry {
         return null;
     }
 
+    /**
+     * A field's text without what an editor adds for itself: control characters (Google Docs starts a document
+     * with one) and a line break at the end. Without this, text that did arrive reads as "not accepted".
+     */
+    static String plain(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x20 || c == '\n' || c == '\t') b.append(c);
+        }
+        int end = b.length();
+        while (end > 0 && b.charAt(end - 1) == '\n') end--;
+        return b.substring(0, end);
+    }
+
+    /** Whether a field holds the expected text. Editors that lay text out themselves may change its spaces. */
+    static boolean same(String expected, String actual) {
+        String e = plain(expected);
+        String g = plain(actual);
+        return e.equals(g) || (!e.trim().isEmpty() && e.replaceAll("\\s+", "").equals(g.replaceAll("\\s+", "")));
+    }
+
     private static boolean hasText(AccessibilityNodeInfo n, String expected) {
         long start = SystemClock.uptimeMillis();
         while (SystemClock.uptimeMillis() - start < 400) {
-            if (n.refresh() && n.getText() != null && !n.isShowingHintText() && expected.equals(n.getText().toString())) return true;
-            if (expected.isEmpty() && (n.getText() == null || n.isShowingHintText())) return true;
+            if (n.refresh() && n.getText() != null && !n.isShowingHintText() && same(expected, n.getText().toString())) return true;
+            if (plain(expected).isEmpty() && (n.getText() == null || n.isShowingHintText())) return true;
             SystemClock.sleep(40);
         }
         return false;
@@ -283,6 +353,24 @@ final class TextEntry {
         n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, b);
     }
 
+    /**
+     * Selects a field's whole text, for writing over it. Editors that draw their own text (Google Docs) have no
+     * selection action; they do take Ctrl+A from a keyboard.
+     */
+    private void selectAll(AccessibilityNodeInfo n, String current, int display) {
+        if (n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)) {
+            select(n, 0, current.length());
+            return;
+        }
+        if (plain(current).isEmpty() || Displays.keyguardLocked()) return;
+        try {
+            a.input.ctrlKey(android.view.KeyEvent.KEYCODE_A, display);
+            SystemClock.sleep(120);
+        } catch (Throwable t) {
+            System.out.println("select all failed: " + t);
+        }
+    }
+
     private static void setTextOn(AccessibilityNodeInfo n, String text) throws RpcError {
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
@@ -290,6 +378,17 @@ final class TextEntry {
             throw new RpcError("action_failed", "the field did not accept the text");
         }
         moveCursorToEnd(n, text.length());
+    }
+
+    /**
+     * Keys and a pasted clip go to whatever has the keyboard. When the field asked for did not take it, a password
+     * field that has it must not get the text.
+     */
+    private void keysGoTo(AccessibilityNodeInfo n, int display) throws Exception {
+        if (n.refresh() && n.isFocused()) return;
+        if (a.passwordFocused(display)) {
+            throw new RpcError("needs_owner", "a password field has the keyboard, and the field asked for did not take it. Ask the owner to type there");
+        }
     }
 
     /** Gives a field input focus, the way a tap would, and waits until it has it. */

@@ -19,6 +19,14 @@ final class Clipboards {
     }
 
     static void paste(Input input, AccessibilityNodeInfo field, String text, int display) throws Exception {
+        paste(input, field, text, display, false);
+    }
+
+    /**
+     * Pastes text into a field. With byKey the paste key is pressed even where the field offers a paste action:
+     * some fields (those of web pages) accept the action and do nothing.
+     */
+    static void paste(Input input, AccessibilityNodeInfo field, String text, int display, boolean byKey) throws Exception {
         Object clipboard = service();
         ClipData previous = null;
         try {
@@ -33,7 +41,7 @@ final class Clipboards {
         clip.getDescription().setExtras(extras);
         call(clipboard, "setPrimaryClip", clip);
         try {
-            if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+            if (byKey || !field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
                 long now = SystemClock.uptimeMillis();
                 KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PASTE, 0);
                 KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PASTE, 0);

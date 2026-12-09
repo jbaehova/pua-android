@@ -147,12 +147,24 @@ func Disable(p *phone.Phone) ([]string, error) {
 			}
 		}
 	}
-	_, _ = adb.Shell(p.Serial, "settings put global adb_wifi_enabled 0")
+	_, putErr := adb.Shell(p.Serial, "settings put global adb_wifi_enabled 0")
+	// Ask the phone whether it took. Over Wi-Fi the question may not get through any more, which is what turning
+	// it off does to the connection that carried the command.
+	got, getErr := adb.Shell(p.Serial, "settings get global adb_wifi_enabled")
 	for _, t := range transports {
 		_, _ = adb.Run("", 0, "disconnect", t)
 		steps = append(steps, "disconnected "+t)
 	}
-	steps = append(steps, "turned off wireless debugging")
+	switch {
+	case getErr == nil && strings.TrimSpace(got) == "0":
+		steps = append(steps, "turned off wireless debugging")
+	case getErr == nil:
+		return steps, fmt.Errorf("wireless debugging is still on (the phone says %q). Turn it off in Settings > Developer options > Wireless debugging", strings.TrimSpace(got))
+	case putErr != nil:
+		return steps, fmt.Errorf("could not reach the phone to turn off wireless debugging (%v). Turn it off in Settings > Developer options > Wireless debugging", putErr)
+	default:
+		steps = append(steps, "asked the phone to turn off wireless debugging (it could not be asked whether it did: check Settings > Developer options)")
+	}
 	if err := store.Forget(id); err != nil {
 		return steps, fmt.Errorf("could not forget the phone's Wi-Fi address: %w", err)
 	}

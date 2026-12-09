@@ -28,8 +28,9 @@ type Node struct {
 	// Break marks the first element of a block of a web page (a paragraph, a heading, a table cell): text is
 	// not joined across it.
 	Break bool `json:"brk,omitempty"`
-	// Web is set by MarkWeb for elements inside a web page.
-	Web bool `json:"-"`
+	// Web says the element is part of a web page. The phone-side server sets it, and MarkWeb sets it for
+	// everything under a web view.
+	Web bool `json:"web,omitempty"`
 }
 
 // Window is one window of a snapshot.
@@ -47,6 +48,8 @@ type Window struct {
 // Snapshot is one read of one or all displays.
 type Snapshot struct {
 	Windows []Window `json:"windows"`
+	// WithOwner lists apps that left the agent screen for the owner's: handed over, or taken by the owner.
+	WithOwner []string `json:"withOwner,omitempty"`
 }
 
 // Options control how snapshots are rendered.
@@ -88,14 +91,15 @@ var roles = map[string]string{
 	"NumberPicker":              "picker",
 	"TabWidget":                 "tabs",
 	// Set by the phone-side server for elements of web pages.
-	"Heading": "heading",
-	"Link":    "link",
+	"Heading":    "heading",
+	"Link":       "link",
+	"MenuButton": "menu-button",
 }
 
 // actionable roles are tappable by nature, so a "tap" flag on them would be noise.
 var actionable = map[string]bool{
 	"button": true, "checkbox": true, "switch": true, "toggle": true, "radio": true, "checkitem": true, "input": true,
-	"link": true,
+	"link": true, "menu-button": true,
 }
 
 func role(class string) string {
@@ -155,8 +159,8 @@ func clipLine(s string, max int) string {
 	return s
 }
 
-// quote writes s as a JSON string the way JavaScript's JSON.stringify does: only quotes, backslashes and control
-// characters are escaped, so Korean text and characters such as < and & stay readable.
+// quote writes s as a JSON string the way JavaScript's JSON.stringify does: only quotes, backslashes and line
+// breaks are escaped, so Korean text and characters such as < and & stay readable.
 func quote(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 2)
@@ -167,10 +171,6 @@ func quote(s string) string {
 			b.WriteString(`\"`)
 		case '\\':
 			b.WriteString(`\\`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
 		case '\n':
 			b.WriteString(`\n`)
 		case '\r':
@@ -178,9 +178,9 @@ func quote(s string) string {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if r < 0x20 {
-				fmt.Fprintf(&b, `\u%04x`, r)
-			} else {
+			// Other control characters say nothing to a reader: an editor's own markers, as Google Docs
+			// puts at the start of a document.
+			if r >= 0x20 {
 				b.WriteRune(r)
 			}
 		}
@@ -260,6 +260,15 @@ func shown(nodes []Node) []Node {
 		for end < len(nodes) && nodes[end].Depth > p.Depth {
 			end++
 		}
+		if label == "" && end > i+1 {
+			// A row to tap that holds nothing but a few texts (a setting and its value, a menu entry) is one line.
+			if words := rowWords(p, nodes[i+1:end]); words != "" {
+				p.Text = words
+				keep()
+				i = end - 1
+				continue
+			}
+		}
 		if label == "" || end == i+1 {
 			keep()
 			continue
@@ -303,6 +312,32 @@ func shown(nodes []Node) []Node {
 	return out
 }
 
+// rowWords joins the texts inside a tappable element that has no label of its own, when texts are all it
+// holds. It returns "" for anything else: a row with a switch or a button in it keeps its lines.
+func rowWords(p Node, inside []Node) string {
+	if !strings.Contains(p.Flags, "c") || p.Hint != "" || len(inside) > 4 {
+		return ""
+	}
+	var words []string
+	for k, c := range inside {
+		leaf := k+1 >= len(inside) || inside[k+1].Depth <= c.Depth
+		r := role(c.Role)
+		label := labelOf(c)
+		// Plain texts, and the unnamed wrappers and pictures that carry a label instead of one.
+		if !leaf || (r != "text" && r != "group" && r != "image") || label == "" || c.Hint != "" || !subset(c.Flags, "S") ||
+			(c.Text != "" && c.Desc != "" && c.Desc != c.Text) || len(label) > 200 {
+			return ""
+		}
+		word := clip(label, 100)
+		// An icon's description next to the same words as text says it once.
+		if len(words) > 0 && words[len(words)-1] == word {
+			continue
+		}
+		words = append(words, word)
+	}
+	return strings.Join(words, " | ")
+}
+
 // MarkWeb sets Web on the elements that are inside a web page. render works this out by itself for a whole
 // window. Callers that pass on only some of a window's elements mark them first, while the page's root is still
 // in the list.
@@ -325,6 +360,8 @@ type line struct {
 	ref   int
 	depth int
 	text  string
+	// more is set on the second and later lines of one long text.
+	more bool
 }
 
 // proseLimit is how long a line of joined web text may get before it ends at the next end of a sentence. At
@@ -352,7 +389,7 @@ func piece(n Node, leaf bool) byte {
 	if (r == "text" || r == "group") && n.Flags == "" {
 		return 't'
 	}
-	if (r == "link" || r == "text" || r == "group") && n.Flags == "c" && len(label) <= 120 && !fileName.MatchString(label) {
+	if (r == "link" || r == "button" || r == "text" || r == "group") && (n.Flags == "c" || n.Flags == "cf") && len(label) <= 120 && !fileName.MatchString(label) {
 		return 'l'
 	}
 	return 0
@@ -366,6 +403,66 @@ type segment struct {
 	first  Node
 	prose  string
 	pieces int
+	// own is set for a line of a long text that was split: it is written as it is and shares its line with nothing.
+	own bool
+}
+
+// LongTextLimit is about how many characters of one long text outside a web page are listed. On a web page the
+// page's own budget is the limit.
+const LongTextLimit = 4000
+
+// whole returns a plain text that is too long for one line as several: one for each paragraph of the text, and a
+// long paragraph in pieces that end with a sentence, each piece after the first starting with "…" to say that it
+// goes on from the line before. A text cut at its first 500 characters has no other way to be read. It returns
+// nil for anything else, and stops with "…" at about max characters.
+func whole(n Node, max int) []string {
+	// Only a text that is nothing but text: a state (selected, disabled) is said on the element's own line.
+	if role(n.Role) != "text" || n.Flags != "" || n.Hint != "" || (n.Text != "" && n.Desc != "" && n.Desc != n.Text) {
+		return nil
+	}
+	label := labelOf(n)
+	limit := labelLimit("text", n.Flags)
+	if len(label) <= limit || len([]rune(clip(label, 1<<30))) <= limit {
+		return nil
+	}
+	var out []string
+	used := 0
+	for _, para := range strings.FieldsFunc(label, func(r rune) bool { return r == '\n' || r == '\r' || r == 0x2028 || r == 0x2029 }) {
+		rest := []rune(clip(para, 1<<30))
+		for goesOn := ""; len(rest) > 0; goesOn = "…" {
+			cut := len(rest)
+			if cut > 2*proseLimit {
+				cut = 0
+				// The first end of a sentence past the limit, or else the last space before twice the limit.
+				for i := proseLimit; i < 2*proseLimit; i++ {
+					if (rest[i-1] == '.' || rest[i-1] == '?' || rest[i-1] == '!') && rest[i] == ' ' {
+						cut = i
+						break
+					}
+				}
+				for i := 2 * proseLimit; cut == 0 && i > proseLimit; i-- {
+					if rest[i] == ' ' {
+						cut = i
+					}
+				}
+				if cut == 0 {
+					cut = 2 * proseLimit
+				}
+			}
+			if used+cut > max {
+				if max > used {
+					out = append(out, goesOn+string(rest[:max-used])+"…")
+				} else if len(out) > 0 {
+					out[len(out)-1] += "…"
+				}
+				return out
+			}
+			out = append(out, goesOn+strings.TrimSpace(string(rest[:cut])))
+			used += cut
+			rest = []rune(strings.TrimSpace(string(rest[cut:])))
+		}
+	}
+	return out
 }
 
 // render turns a window's elements into lines. What only repeats its surroundings is left out (see shown).
@@ -397,7 +494,13 @@ func render(nodes []Node, coords bool) []line {
 	for i := 0; i < len(list); {
 		n := list[i]
 		if kinds[i] == 0 {
-			segments = append(segments, segment{first: n})
+			if parts := whole(n, LongTextLimit); parts != nil && !coords {
+				for _, part := range parts {
+					segments = append(segments, segment{first: n, prose: part, own: true})
+				}
+			} else {
+				segments = append(segments, segment{first: n})
+			}
 			i++
 			continue
 		}
@@ -417,6 +520,14 @@ func render(nodes []Node, coords bool) []line {
 		}
 		for k := i; k < j; k++ {
 			c := list[k]
+			if parts := whole(c, WebBudget); parts != nil && kinds[k] == 't' {
+				flush()
+				for _, part := range parts {
+					segments = append(segments, segment{first: c, prose: part, own: true})
+				}
+				sentenceEnd = false
+				continue
+			}
 			word := clip(labelOf(c), labelLimit(role(c.Role), c.Flags))
 			if length >= 2*proseLimit || (length >= proseLimit && sentenceEnd) {
 				flush()
@@ -442,8 +553,14 @@ func render(nodes []Node, coords bool) []line {
 	var out []line
 	for i := 0; i < len(segments); {
 		s := segments[i]
+		if s.own {
+			more := i > 0 && segments[i-1].own && segments[i-1].first.Ref == s.first.Ref
+			out = append(out, line{s.first.Ref, indent(s.first), "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(s.prose), more})
+			i++
+			continue
+		}
 		if s.prose == "" {
-			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: NodeLine(s.first, coords)})
 			i++
 			continue
 		}
@@ -451,7 +568,7 @@ func render(nodes []Node, coords bool) []line {
 		j := i + 1
 		for packable(s.prose) && j < len(segments) {
 			next := segments[j]
-			if !packable(next.prose) || next.first.Depth != s.first.Depth || len([]rune(text))+len([]rune(next.prose)) > packLimit {
+			if next.own || !packable(next.prose) || next.first.Depth != s.first.Depth || len([]rune(text))+len([]rune(next.prose)) > packLimit {
 				break
 			}
 			text += " | " + next.prose
@@ -460,9 +577,9 @@ func render(nodes []Node, coords bool) []line {
 		}
 		if pieces == 1 {
 			// One piece alone is an ordinary element.
-			out = append(out, line{s.first.Ref, indent(s.first), NodeLine(s.first, coords)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: NodeLine(s.first, coords)})
 		} else {
-			out = append(out, line{s.first.Ref, indent(s.first), "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(text)})
+			out = append(out, line{ref: s.first.Ref, depth: indent(s.first), text: "@e" + strconv.Itoa(s.first.Ref) + " text " + quote(text)})
 		}
 		i = j
 	}
@@ -519,7 +636,7 @@ func NodeLine(n Node, coords bool) string {
 	if n.Hint != "" {
 		parts = append(parts, "hint="+quote(clip(n.Hint, 60)))
 	}
-	if label == "" && n.Hint == "" && n.ID != "" {
+	if label == "" && n.Hint == "" && n.ID != "" && !strings.Contains(n.ID, "resource_name_obfuscated") {
 		parts = append(parts, "#"+n.ID)
 	}
 	if len(n.Range) == 3 {
@@ -635,12 +752,133 @@ func Format(s *Snapshot, o Options) string {
 		if w.Type == "keyboard" {
 			continue
 		}
-		out = append(out, Lines(w.Nodes, o.Coords)...)
+		nodes, above, below := PageWindow(w.Nodes, WebBudget, false)
+		out = append(out, Lines(nodes, o.Coords)...)
+		if note := windowNote(above, below); note != "" {
+			out = append(out, note)
+		}
 	}
 	if len(out) == 0 {
 		return "(nothing on this screen)"
 	}
+	if statelessWebControls(s) {
+		out = append(out, webControlsNote)
+	}
 	return strings.Join(out, "\n")
+}
+
+// WebBudget is about how many characters of a web page one read lists. A search result page of a portal runs to
+// 30,000 characters, most of it far below what is on screen.
+const WebBudget = 12000
+
+// PageWindow cuts a long web page down to what one read should list: from what is in view onwards, up to budget
+// characters. Elements of the page above the view and beyond the budget are left out and counted. A page within
+// the budget is returned whole, unless always is set (for reading on after a scroll, when what is above has
+// been read already). Elements that are not part of a web page are always kept.
+//
+// A web page lists elements outside the view with their bounds squeezed flat against the edge they left by,
+// which is how above and below are told apart.
+func PageWindow(nodes []Node, budget int, always bool) (kept []Node, above, below int) {
+	MarkWeb(nodes)
+	size := 0
+	for _, n := range nodes {
+		if n.Web {
+			size += len(labelOf(n)) + 6
+		}
+	}
+	if size <= budget && !always {
+		return nodes, 0, 0
+	}
+	return windowAt(nodes, viewTop(nodes), budget)
+}
+
+// PageWindowOf is PageWindow for some of a screen's elements (those not listed yet after a scroll): where the view
+// starts is taken from the whole screen, and what is above it is always left out.
+func PageWindowOf(whole, part []Node, budget int) (kept []Node, above, below int) {
+	MarkWeb(whole)
+	return windowAt(part, viewTop(whole), budget)
+}
+
+// viewTop is the top edge of a web page's view: the web view's own top, or else the highest element of the page.
+func viewTop(nodes []Node) int {
+	top := 1 << 30
+	for _, n := range nodes {
+		if !n.Web && role(n.Role) == "web" {
+			return n.Y - n.H/2
+		}
+		if n.Web && n.Y-n.H/2 < top {
+			top = n.Y - n.H/2
+		}
+	}
+	return top
+}
+
+func windowAt(nodes []Node, top, budget int) (kept []Node, above, below int) {
+	used := 0
+	for _, n := range nodes {
+		switch {
+		case !n.Web:
+			kept = append(kept, n)
+		case n.H <= 0 && n.W > 0 && n.Y <= top+1:
+			// Flat but as wide as it was: scrolled out through the top. Hidden helpers of a page have no width.
+			above++
+		case used > budget && !n.Break:
+			// Past the budget, go on to the end of the block that is being listed.
+			if below > 0 {
+				below++
+			} else {
+				kept = append(kept, n)
+			}
+		case used > budget:
+			below++
+		default:
+			used += len(labelOf(n)) + 6
+			kept = append(kept, n)
+		}
+	}
+	return kept, above, below
+}
+
+// windowNote says what PageWindow left out, so the agent knows the page goes on and how to read it.
+func windowNote(above, below int) string {
+	switch {
+	case above > 0 && below > 0:
+		return fmt.Sprintf("(This page is listed from what is in view: %d elements above it and %d further down are left out. Scroll, or observe with more, to read on.)", above, below)
+	case below > 0:
+		return fmt.Sprintf("(The page goes on: %d elements further down are left out. Scroll down, or observe with more, to read on.)", below)
+	case above > 0:
+		return fmt.Sprintf("(This page is listed from what is in view: %d elements above it are left out. Scroll up to read them.)", above)
+	}
+	return ""
+}
+
+// Windowed reports whether a read of the snapshot leaves part of a web page out.
+func Windowed(s *Snapshot) bool {
+	for _, w := range visibleWindows(s) {
+		if _, above, below := PageWindow(w.Nodes, WebBudget, false); above+below > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// webControlsNote is added when a web page has checkboxes or radio buttons. Chrome reports neither their state
+// nor, often, their labels unless a screen reader is running, so the list alone would mislead.
+const webControlsNote = "(This web page does not report whether its checkboxes and radio buttons are on, and may leave out their labels. A screenshot shows them.)"
+
+func statelessWebControls(s *Snapshot) bool {
+	for _, w := range visibleWindows(s) {
+		for _, n := range w.Nodes {
+			if !n.Web || strings.ContainsAny(n.Flags, "Xx") {
+				continue
+			}
+			switch role(n.Role) {
+			case "checkbox", "radio", "switch":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // lineSet is the element lines of a snapshot by ref, in the order the refs first appear.
@@ -653,10 +891,16 @@ func linesOf(windows []*Window, coords bool) lineSet {
 	ls := lineSet{line: map[int]string{}}
 	for _, w := range windows {
 		for _, l := range render(w.Nodes, coords) {
-			if _, seen := ls.line[l.ref]; !seen {
+			old, seen := ls.line[l.ref]
+			if !seen {
 				ls.order = append(ls.order, l.ref)
 			}
-			ls.line[l.ref] = l.text
+			if seen && l.more {
+				// A long text is several lines under one ref.
+				ls.line[l.ref] = old + "\n" + l.text
+			} else {
+				ls.line[l.ref] = l.text
+			}
 		}
 	}
 	return ls
@@ -699,6 +943,9 @@ func Diff(prev, next *Snapshot, o Options) (text string, full bool) {
 	}
 	total := len(added) + len(removed) + len(changed)
 	if total == 0 {
+		if statelessWebControls(next) {
+			return nextHeaders + "\n(no visible change)\n" + webControlsNote, false
+		}
 		return nextHeaders + "\n(no visible change)", false
 	}
 	most := len(a.order)

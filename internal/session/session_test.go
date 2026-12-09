@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -50,6 +51,13 @@ func newSession(t *testing.T, answers map[string]string) (*Session, *fake) {
 			f.mu.Unlock()
 			if !ok {
 				answer = `{}`
+			}
+			// An answer that starts with "error:" is sent as an error: "error:CODE:MESSAGE".
+			if rest, isErr := strings.CutPrefix(answer, "error:"); isErr {
+				code, msg, _ := strings.Cut(rest, ":")
+				b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
+				server.Write([]byte(`{"id":` + jsonInt(req.ID) + `,"error":` + string(b) + "}\n"))
+				continue
 			}
 			server.Write([]byte(`{"id":` + jsonInt(req.ID) + `,"result":` + answer + "}\n"))
 		}
@@ -108,6 +116,12 @@ func TestObserveSaysWhenTheAgentScreenIsEmpty(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"observe": `{"windows":[]}`})
 	r, _ := s.Observe("agent", false)
 	mustContain(t, r.Text, "The agent screen is empty")
+}
+
+func TestObserveSaysWhenTheOwnerHasTheApp(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"observe": `{"windows":[],"withOwner":["com.android.chrome"]}`})
+	r, _ := s.Observe("agent", false)
+	mustContain(t, r.Text, "The agent screen is empty: com.android.chrome is on the owner's screen now", "can take it away from them")
 }
 
 func TestActAnswersWithOnlyWhatChanged(t *testing.T) {
@@ -173,6 +187,19 @@ func TestBatchReportsWhereItStopped(t *testing.T) {
 	mustContain(t, r.Text, `Stopped at step 2 of 3 (tap): nothing labeled "Go" is on screen. Steps before it ran.`)
 }
 
+func TestBatchSaysWhereScrollingReachedTheEnd(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"batch": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"steps":[` +
+			`{"step":1,"do":"scroll","ok":true,"moved":true},{"step":2,"do":"scroll","ok":true,"moved":false},{"step":3,"do":"scroll","ok":true,"moved":false}]}`,
+	})
+	down := map[string]any{"do": "scroll", "direction": "down"}
+	r, err := s.Batch([]map[string]any{down, down, down}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Ran 3 steps. (the scroll of step 2 moved nothing: the end was reached before it)")
+}
+
 // Lists recycle their row views, so a ref seen on the first screen can carry another row after a scroll.
 // Reading several screens must still show the new rows.
 func TestObservePagesKeepsRecycledRows(t *testing.T) {
@@ -223,6 +250,16 @@ func TestGestureScalesScreenshotCoordinates(t *testing.T) {
 	}
 }
 
+func TestActSaysHowAWebElementWasPressedOnALockedPhone(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":500,"ref":1,"via":"link"}`})
+	r, _ := s.Act(Target{Ref: "@e1"}, "tap", "", "")
+	mustContain(t, r.Text, "the link's address was opened instead of touching it")
+
+	s2, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"ref":1,"via":"web_action"}`})
+	r2, _ := s2.Act(Target{Ref: "@e1"}, "tap", "", "")
+	mustContain(t, r2.Text, "Warning: the phone is locked", "needs the phone unlocked")
+}
+
 func TestGestureTakesElementsInsteadOfCoordinates(t *testing.T) {
 	s, f := newSession(t, map[string]string{"swipe": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300}`})
 	r, err := s.Gesture("drag", GestureArgs{Ref: "@e117", Ref2: "@e114"})
@@ -244,6 +281,77 @@ func TestGestureTakesElementsInsteadOfCoordinates(t *testing.T) {
 	}
 }
 
+func TestScreenshotDoesNotRepeatAnUnchangedList(t *testing.T) {
+	same := `{"windows":[` + window(nodeSave) + `]}`
+	s, _ := newSession(t, map[string]string{"observe": same, "screenshot": `{"display":7,"jpeg":"/9j/","width":720,"height":1560,"screenWidth":1080,"screenHeight":2340}`})
+	first, err := s.Observe("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, first.Text, `@e1 button "Save"`, "Screenshot 720x1560")
+	second, err := s.Observe("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, second.Text, "The elements are as last shown", "Screenshot 720x1560")
+	if strings.Contains(second.Text, `button "Save"`) {
+		t.Errorf("the unchanged list was repeated: %s", second.Text)
+	}
+	// Without a screenshot the list always comes in full.
+	third, _ := s.Observe("", false)
+	mustContain(t, third.Text, `@e1 button "Save"`)
+}
+
+func TestScrollOfAnElementSaysWhenNothingMoved(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"act": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"ref":1,"moved":false}`})
+	r, err := s.Act(Target{Ref: "@e1"}, "scroll_down", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "Tried scroll_down on @e1, but nothing moved")
+}
+
+func TestScrollWithoutATargetScrollsTheScreen(t *testing.T) {
+	s, f := newSession(t, map[string]string{"scroll": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":300,"moved":true}`})
+	if _, err := s.Act(Target{}, "scroll_up", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.last("scroll"); p["direction"] != "up" {
+		t.Errorf("scroll params = %v", p)
+	}
+	if _, err := s.Act(Target{}, "tap", "", ""); err == nil {
+		t.Error("a tap without a target was accepted")
+	}
+}
+
+func TestAStaleRefComesWithTheScreenAsItIsNow(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"act":     "error:stale_ref:@e9 is no longer on screen",
+		"observe": `{"windows":[` + window(nodeSave) + `]}`,
+	})
+	_, err := s.Act(Target{Ref: "@e9"}, "tap", "", "")
+	if err == nil {
+		t.Fatal("a stale ref was accepted")
+	}
+	mustContain(t, err.Error(), "@e9 is no longer on screen. The screen now:", `@e1 button "Save"`)
+
+	// Other errors stay as they are: the screen would not help with them.
+	s2, f2 := newSession(t, map[string]string{"act": "error:needs_owner:this looks like a payment"})
+	_, err = s2.Act(Target{Ref: "@e9"}, "tap", "", "")
+	if err == nil || strings.Contains(err.Error(), "The screen now") {
+		t.Errorf("err = %v", err)
+	}
+	if f2.last("observe") != nil {
+		t.Error("the screen was read for an error it does not help with")
+	}
+}
+
+func TestAnswerSaysWhenThePhoneHadToBeWoken(t *testing.T) {
+	s, _ := newSession(t, map[string]string{"open": `{"windows":[` + window(nodeSave) + `],"display":7,"settledMs":400,"wokePhone":true}`})
+	r, _ := s.Open("Example", "")
+	mustContain(t, r.Text, "The phone was asleep, so its screen was turned on", "It stays locked", "Opened Example")
+}
+
 func TestWaitSaysWhetherTheTextCame(t *testing.T) {
 	s, _ := newSession(t, map[string]string{"wait": `{"windows":[],"display":7,"timedOut":true,"waitedMs":3050}`})
 	r, err := s.Wait("Saved", false, 3000, "")
@@ -263,7 +371,7 @@ func TestScrollSaysItMovedWhenTheListDidNotChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, r.Text, "(scrolled; what is in view now was already listed")
+	mustContain(t, r.Text, "(scrolled, and the elements read the same as before")
 	if strings.Contains(r.Text, "(no visible change)") {
 		t.Errorf("a scroll that moved was reported as no change: %s", r.Text)
 	}
@@ -307,4 +415,42 @@ func TestOpenTellsAboutBorrowedTasksAndRefusals(t *testing.T) {
 	s2, _ := newSession(t, map[string]string{"open": `{"windows":[],"display":7,"openedOnMain":true}`})
 	r2, _ := s2.Open("Stubborn", "")
 	mustContain(t, r2.Text, "Stubborn did not open on the agent screen", `display "main"`)
+}
+
+func TestObserveLeavesOutTheScreenshotOfABlockedApp(t *testing.T) {
+	s, _ := newSession(t, map[string]string{
+		"observe":    `{"windows":[` + window(nodeSave) + `]}`,
+		"screenshot": `error:blocked_app:com.example.bank is on that screen and is blocked for agents, so no screenshot is taken`,
+	})
+	r, err := s.Observe("main", true)
+	if err != nil {
+		t.Fatalf("a read with a screenshot that is refused must still be a read: %v", err)
+	}
+	if r.Image != nil {
+		t.Error("an image came back")
+	}
+	mustContain(t, r.Text, `"Save"`, "(No screenshot: com.example.bank is on that screen and is blocked for agents, so no screenshot is taken.)")
+}
+
+func TestObservePagesReadsOnWhenTheViewHoldsMoreThanOneRead(t *testing.T) {
+	// A page at its end, with a table in view that is longer than one read lists: nothing scrolls any more.
+	var nodes []string
+	nodes = append(nodes, `{"ref":1,"depth":0,"role":"WebView","flags":"s","x":540,"y":1000,"w":1080,"h":2000}`)
+	for i := 0; i < 30; i++ {
+		text := fmt.Sprintf("cell %02d ", i) + strings.Repeat("x", 990)
+		b, _ := json.Marshal(map[string]any{"ref": 10 + i, "depth": 1, "role": "TextView", "text": text, "web": true, "brk": true, "x": 500, "y": 100 + i*50, "w": 900, "h": 40})
+		nodes = append(nodes, string(b))
+	}
+	screenJSON := `"windows":[` + window(strings.Join(nodes, ",")) + `]`
+	s, _ := newSession(t, map[string]string{
+		"observe": `{` + screenJSON + `,"pages":[],"reachedEnd":true}`,
+	})
+	r, err := s.ObservePages("", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, r.Text, "cell 00 ", "--- the same view, read on (1) ---", "--- the same view, read on (2) ---", "cell 29 ", "(end of the screen's content)")
+	if strings.Count(r.Text, "cell 05 ") != 1 {
+		t.Errorf("a cell that was already listed was listed again")
+	}
 }

@@ -396,6 +396,20 @@ func TestReconnectsOnceWhenDisconnected(t *testing.T) {
 		t.Errorf("the retry ran %v on the new session", got)
 	}
 
+	// Another phone-side server answers after the drop: its refs are not the ones the agent holds, so the call
+	// is not run again on it.
+	hn = newHarness(t)
+	hn.next = func(f *fakeSession) { f.errs = []error{nil, disconnected} }
+	hn.h.started = func() int64 { return int64(hn.connects) }
+	hn.call(t, "observe", nil)
+	res = hn.call(t, "act", map[string]any{"action": "tap", "ref": "@e5"})
+	if got := text(t, res); !res.IsError || got != restarted {
+		t.Errorf("after the phone side started anew got %q (error %v)", got, res.IsError)
+	}
+	if got := hn.sessions[1].calls; len(got) != 0 {
+		t.Errorf("the call was run again on the new server: %v", got)
+	}
+
 	// A second drop right after reconnecting is reported, not retried forever.
 	hn = newHarness(t)
 	hn.next = func(f *fakeSession) { f.errs = []error{disconnected} }
@@ -466,7 +480,7 @@ func TestRunStopsWhenContextIsCancelled(t *testing.T) {
 // TestMain lets the test binary act as the MCP server process for TestStdio.
 func TestMain(m *testing.M) {
 	if os.Getenv("PUA_MCPSERVER_HELPER") == "1" {
-		if err := Run(context.Background(), ""); err != nil {
+		if err := Run(context.Background(), "", "test"); err != nil {
 			fmt.Fprintln(os.Stderr, "Run:", err)
 			os.Exit(1)
 		}

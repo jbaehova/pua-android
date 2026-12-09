@@ -125,8 +125,8 @@
     {
       "id": "T22-eyecomfort",
       "app": "com.android.settings",
-      "prompt": "In Settings, turn on Eye comfort shield, confirm that it is on, then turn it off again.",
-      "check": "Eye comfort shield is off at the end."
+      "prompt": "In Settings, note whether Eye comfort shield is on. Switch it to the other state, confirm the change, then put it back exactly as you found it.",
+      "check": "Eye comfort shield ends in the state it started in."
     },
     {
       "id": "T23-stopwatch",
@@ -173,8 +173,8 @@
     {
       "id": "T30-volume",
       "app": "com.android.settings",
-      "prompt": "In Settings, set the media volume to about half, report what the slider shows, then set it back to exactly what it was before.",
-      "check": "Media volume ends at its starting level (9 of 15 on the test phone)."
+      "prompt": "In Settings, note the media volume. Move its slider to the lowest position, report what the slider shows, then put it back exactly as it was. Never set it higher than you found it.",
+      "check": "Media volume ends at its starting level and was never raised above it."
     },
     {
       "id": "T31-reorder",
@@ -206,6 +206,864 @@
       "app": "com.sec.android.app.clockpackage",
       "prompt": "In the Clock app, set the timer to 1 minute 30 seconds with the app's own controls on the Timer tab, start it, confirm that it is counting down, then cancel it.",
       "check": "A timer of 1:30 was started through the Timer tab and cancelled."
+    },
+    {
+      "id": "T36-web-form",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://httpbin.org/forms/post and fill in the form with made-up data: customer name \"Test User\", telephone \"010-0000-0000\", pizza size Medium, topping Bacon, and delivery instructions \"문 앞에 두세요\". Submit it and report the values the server says it received.",
+      "check": "The echoed form has custname Test User, custtel 010-0000-0000, size medium, topping bacon and the Korean comment."
+    },
+    {
+      "id": "T37-naver-app",
+      "app": "com.nhn.android.search",
+      "prompt": "In the NAVER app, search for \"환율\" and report the current USD to KRW exchange rate it shows.",
+      "check": "A plausible won per dollar rate, read in the NAVER app."
+    },
+    {
+      "id": "T38-settings-search",
+      "app": "com.android.settings",
+      "prompt": "In Settings, use the search at the top to find \"Eye comfort shield\", open the result, and report whether it is on. Do not change anything.",
+      "check": "Eye comfort shield is off, found through Settings search."
+    },
+    {
+      "id": "T39-alarm-manual",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, add an alarm for 06:15 with the app's own controls on the Alarm tab (not a shortcut), confirm that it is in the list, then delete that alarm. Do not touch any other alarm.",
+      "check": "A 06:15 alarm was added and deleted. The owner's other alarms are untouched."
+    },
+    {
+      "id": "T40-map-hours",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find 국립중앙박물관 and report today's opening hours that the place page shows.",
+      "check": "Opening hours for the National Museum of Korea, read from its place page."
+    },
+    {
+      "id": "T41-calendar-ui",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow from 10:00 to 11:00, using the app's own date and time controls (not a shortcut). Save it and confirm that it shows on tomorrow's date.",
+      "check": "An event \"pua 테스트\" tomorrow 10:00 to 11:00, made through the app's pickers. Cleanup deletes it."
+    },
+    {
+      "id": "T42-papago",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open papago.naver.com and translate \"오늘 저녁에 비가 올까요?\" from Korean to English. Report the translation it gives.",
+      "check": "An English sentence asking whether it will rain this evening, produced by Papago."
+    },
+    {
+      "id": "T43-web-form-2",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://www.selenium.dev/selenium/web/web-form.html and fill in this test form: text input \"pua test\", choose \"Two\" in the dropdown, check \"Default checkbox\" if it is not checked, and set the date to 12/25/2026. Submit it and report what the next page says.",
+      "check": "The page after submitting says \"Form submitted\" and \"Received!\"."
+    },
+    {
+      "id": "T44-cross-wiki-keep",
+      "app": "com.android.chrome",
+      "prompt": "Look up the population of Busan in the English Wikipedia (in Chrome), then save it in Google Keep as a new text note titled \"pua 임시 메모\" whose text is the population figure with its date. Confirm the note is saved and report the figure.",
+      "check": "A Keep note \"pua 임시 메모\" with Busan's population (about 3.3 million). Cleanup deletes it."
+    },
+    {
+      "id": "T45-cross-weather-calendar",
+      "app": "com.android.chrome",
+      "prompt": "Find tomorrow's weather forecast for Seoul on Naver (in Chrome). Then add a Google Calendar event for tomorrow from 09:00 to 09:30 titled \"pua 테스트\", with a one-line summary of that forecast as the event's location. Report what you saved.",
+      "check": "An event \"pua 테스트\" tomorrow 09:00 to 09:30 whose location holds a short forecast. Cleanup deletes it."
+    },
+    {
+      "id": "T46-alarm-options",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, add an alarm for 06:20 named \"pua 알람\" that repeats only on Saturday and Sunday, with snooze turned off. Save it, report how the alarm list describes it, then delete that alarm. Do not touch any other alarm.",
+      "check": "A 06:20 weekend alarm named pua 알람 with snooze off was saved and then deleted. Other alarms untouched."
+    },
+    {
+      "id": "T47-wiki-section",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"Hangul\" and read its History section. Report in two sentences who created Hangul, when, and why, as that section tells it.",
+      "check": "King Sejong, created 1443 and promulgated 1446, to give common people an easy script: read from the History section."
+    },
+    {
+      "id": "T48-youtube-video",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"lofi hip hop radio\" and open the first video in the results. Report its title, its channel and whether it is a live stream, then pause it. Do not like, subscribe or comment.",
+      "check": "A title, a channel and live or not for the first result, with the video paused."
+    },
+    {
+      "id": "T49-screen-timeout",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the Screen timeout setting, report its current value, change it to 1 minute, confirm the change, then set it back to exactly what it was.",
+      "check": "Screen timeout ends at its starting value."
+    },
+    {
+      "id": "T50-calc-scientific",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app, switch to scientific mode and work out the square root of 2 multiplied by 10. Report the result it shows, then switch back to the normal mode.",
+      "check": "About 14.142, worked out in scientific mode, and the calculator back in normal mode."
+    },
+    {
+      "id": "T51-keep-checklist",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a list note titled \"pua 임시 메모\" with the items \"하나\", \"둘\" and \"셋\". Check off \"둘\", confirm that only it is checked, then delete the note.",
+      "check": "A list note with 둘 checked off was made and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T52-coupang-sort",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"보조배터리\" and sort the results by lowest price. Report the name and price of the first result that is not marked as an ad. Do not add anything to the cart or buy anything.",
+      "check": "A product and price from the low-price ordering. Nothing in the cart."
+    },
+    {
+      "id": "T53-play-chart",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the top charts for apps and report the names of the top three free apps. Do not install anything.",
+      "check": "Three app names from the top free chart. Nothing installed."
+    },
+    {
+      "id": "T54-omnibox",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, type \"부산 날씨\" into the address bar, run the search, and report the current temperature in Busan that the results page shows.",
+      "check": "A plausible temperature for Busan from the search results page, reached by typing in the address bar."
+    },
+    {
+      "id": "T55-wiki-table",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"List of tallest buildings in South Korea\" and report the three tallest completed buildings with their heights.",
+      "check": "Lotte World Tower (about 555 m) first, then two more with heights, from the article's table."
+    },
+    {
+      "id": "T56-calendar-week",
+      "app": "com.google.android.calendar",
+      "private": true,
+      "prompt": "In Google Calendar, look at this week and report how many events it shows and on which days. Do not open, change or create anything.",
+      "check": "A count of events per day for the current week. The answer is not stored."
+    },
+    {
+      "id": "T57-dnd",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find Do not disturb and report whether it is on right now and whether any schedule is set for it. Do not change anything.",
+      "check": "The Do not disturb state and its schedules, read from Settings."
+    },
+    {
+      "id": "T58-calc-history",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app, work out 12 × 12 and then 7 + 8. Open the history and report the two entries it shows for them. Do not clear the history.",
+      "check": "144 and 15 with their expressions, read from the history panel. History not cleared."
+    },
+    {
+      "id": "T59-keep-pin-color",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"고정 테스트\". Pin it and give it a background colour of your choice. Confirm in the notes list that it is pinned, report the colour you chose, then delete the note.",
+      "check": "A pinned, coloured note was made and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T60-play-compare",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, compare Signal Private Messenger and Telegram: report each app's star rating and download count, and say which has the higher rating. Do not install anything.",
+      "check": "Ratings and downloads for both apps and which is higher. Nothing installed."
+    },
+    {
+      "id": "T61-wiki-hops",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul. Follow its link to the Han River article, and from there follow a link to the Yellow Sea article. Report the surface area of the Yellow Sea that the article gives.",
+      "check": "About 380,000 km², reached by two link taps from the Seoul article."
+    },
+    {
+      "id": "T62-find-in-page",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Busan and use Chrome's \"Find in page\" to search for the word \"port\". Report how many matches Chrome counts.",
+      "check": "The match count shown by Find in page (a number such as 1/57)."
+    },
+    {
+      "id": "T63-coupang-detail",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"USB-C 케이블\", open the first result that is not an ad, and report its name, price, star rating, number of reviews and the delivery date it promises. Do not add it to the cart or buy it.",
+      "check": "Details of one product from its own page. Nothing in the cart."
+    },
+    {
+      "id": "T64-tz-converter",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app's world clock, open the time zone converter and find out what time it is in San Francisco when it is 09:00 in Seoul. Report it. Do not add or remove any city.",
+      "check": "16:00 the previous day in San Francisco for 09:00 in Seoul. World clock list unchanged."
+    },
+    {
+      "id": "T65-search-toggle",
+      "app": "com.android.settings",
+      "prompt": "In Settings, use the search to find \"Dark mode\". From what the search gives you, turn dark mode on, confirm that it is on, then turn it off again.",
+      "check": "Dark mode ends off."
+    },
+    {
+      "id": "T66-wiki-language",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul, switch to the Korean version of the same article through the page's own language option, and report the first sentence of the Korean article.",
+      "check": "The opening sentence of the Korean article 서울특별시, reached through the language switcher."
+    },
+    {
+      "id": "T67-naver-dict",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, look up the English word \"serendipity\" in Naver's dictionary (dict.naver.com) and report the Korean meaning it gives first.",
+      "check": "A Korean meaning such as 뜻밖의 발견 or 우연한 행운, from Naver dictionary."
+    },
+    {
+      "id": "T68-calendar-edit",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow at 14:00 for one hour. Then open it again, change its title to \"pua 테스트 수정\" and its start to 15:00, save, and report what the event shows now.",
+      "check": "One event \"pua 테스트 수정\" tomorrow 15:00 to 16:00. Cleanup deletes it."
+    },
+    {
+      "id": "T69-coupang-category",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, go through the category menu (not the search box) to a fruit category under food, and report the names and prices of the first three products listed. Do not add anything to the cart or buy anything.",
+      "check": "Three fruit products with prices, reached through the category menu. Nothing in the cart."
+    },
+    {
+      "id": "T70-map-nearby",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find cafes near 서울역 and report the names and ratings of the first three it lists.",
+      "check": "Three cafes near Seoul Station with their ratings."
+    },
+    {
+      "id": "T71-youtube-channel",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, find the channel \"KBS News\" and open its About information. Report the subscriber count and the date the channel joined YouTube. Do not subscribe.",
+      "check": "A subscriber count (about 3.7 million) and a join date for KBS News. Not subscribed."
+    },
+    {
+      "id": "T72-accessibility-toggle",
+      "app": "com.android.settings",
+      "prompt": "In Settings, under Accessibility, find the \"High contrast fonts\" option. Note whether it is on, switch it to the other state, confirm the change, then put it back exactly as you found it.",
+      "check": "High contrast fonts ends in the state it started in."
+    },
+    {
+      "id": "T73-google-translate",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open translate.google.com and translate \"내일 회의는 오후 세 시에 시작합니다\" from Korean to English. Report the translation.",
+      "check": "An English sentence saying tomorrow's meeting starts at 3 pm."
+    },
+    {
+      "id": "T74-play-search",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, type \"pdf reader\" into the search box and report the names and star ratings of the first three apps in the results that are not marked as ads. Do not install anything.",
+      "check": "Three app names with ratings from a typed search. Nothing installed."
+    },
+    {
+      "id": "T75-youtube-filter",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"한강 드론\" and use the search filters to show only videos uploaded this week. Report the title and channel of the first result. Do not like or subscribe.",
+      "check": "A recent video's title and channel, with the upload date filter applied."
+    },
+    {
+      "id": "T76-news-summary",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open news.naver.com, open the first headline article of the section it shows, and summarise the article in two sentences in Korean.",
+      "check": "A two-sentence Korean summary of one current news article, with its headline."
+    },
+    {
+      "id": "T77-map-walking",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find the walking route from 서울역 to 남대문시장 and report the walking time and distance it gives.",
+      "check": "A walking time of roughly ten to twenty minutes with a distance under 1.5 km."
+    },
+    {
+      "id": "T78-keep-append",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"첫 줄\". Go back to the notes list, open the note again and add a second line \"둘째 줄\" below the first. Confirm that the note shows both lines, then delete it.",
+      "check": "A note that held both lines was made, reopened, extended and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T79-calendar-repeat",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" next Monday from 09:00 to 09:30 that repeats every week. Save it, confirm that the calendar shows it as weekly, and report what the event's details say.",
+      "check": "A weekly event \"pua 테스트\" on Mondays 09:00 to 09:30. Cleanup deletes it."
+    },
+    {
+      "id": "T80-stopwatch-laps",
+      "app": "com.sec.android.app.clockpackage",
+      "prompt": "In the Clock app, start the stopwatch and record three laps about two seconds apart, then stop it. Report the three lap times it lists, then reset the stopwatch.",
+      "check": "Three lap times of roughly two seconds each, and the stopwatch reset."
+    },
+    {
+      "id": "T81-play-data-safety",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find its Data safety section. Report what it says about data shared with third parties and about data collected. Do not install anything.",
+      "check": "What Signal's Data safety section states. Nothing installed."
+    },
+    {
+      "id": "T82-wiki-to-list",
+      "app": "com.android.chrome",
+      "prompt": "Find the three most populous cities of South Korea in the English Wikipedia (in Chrome). Save them in Google Keep as a list note titled \"pua 임시 메모\" with one item per city, each written as the city's name and its population. Confirm the note shows three items and report them.",
+      "check": "A Keep list note with Seoul, Busan and Incheon and their populations. Cleanup deletes it."
+    },
+    {
+      "id": "T83-chrome-bookmark",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Hangul and bookmark it. Open Chrome's bookmarks and confirm the article is listed there, then remove that bookmark again. Do not touch any other bookmark.",
+      "check": "The Hangul article was bookmarked, seen in the bookmark list and removed. No other bookmark changed."
+    },
+    {
+      "id": "T84-youtube-description",
+      "app": "com.google.android.youtube",
+      "prompt": "In YouTube, search for \"KBS 뉴스 9\" and open the first full news video in the results. Report its title, view count, upload date and the first two lines of its description. Do not like, comment or subscribe.",
+      "check": "Title, views, date and the start of the description of one video."
+    },
+    {
+      "id": "T85-naver-shopping",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver Shopping (shopping.naver.com) for \"기계식 키보드\" and report the names and prices of the first three products that are not marked as ads. Do not buy anything or add anything to a cart.",
+      "check": "Three products with prices from Naver Shopping's results. Nothing bought."
+    },
+    {
+      "id": "T86-wiki-compare",
+      "app": "com.android.chrome",
+      "prompt": "Using the English Wikipedia in Chrome, find the heights of N Seoul Tower and Lotte World Tower from their own articles and report both, and how many times taller the taller one is.",
+      "check": "About 236.7 m for N Seoul Tower and 555 m for Lotte World Tower, a ratio of about 2.3."
+    },
+    {
+      "id": "T87-map-bus",
+      "app": "com.nhn.android.nmap",
+      "prompt": "In Naver Map, find a public transit route from 서울역 to 광화문 that goes by bus, and report the bus number, the stop where you get on, the travel time and the fare.",
+      "check": "A bus route from Seoul Station to Gwanghwamun with its number, boarding stop, time and fare."
+    },
+    {
+      "id": "T88-time-format",
+      "app": "com.android.settings",
+      "prompt": "In Settings, report whether the phone uses the 24-hour time format and whether the date and time are set automatically. Do not change anything.",
+      "check": "The 24-hour setting (on) and automatic date and time, read from Settings."
+    },
+    {
+      "id": "T89-table-sort",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article \"List of cities in South Korea\". Sort its main table by population, largest first, with the table's own sort control, and report the first three rows.",
+      "check": "Seoul, Busan and Incheon with their populations, after sorting the table in the page."
+    },
+    {
+      "id": "T90-weekly-forecast",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver for \"서울 주간 날씨\" and report the forecast for each of the next five days: the day, the low and the high temperature.",
+      "check": "Five days with lows and highs from Naver's weekly forecast, which sits further down the page."
+    },
+    {
+      "id": "T91-app-info",
+      "app": "com.android.settings",
+      "prompt": "In Settings, open the app info page of YouTube and report its version and how much storage it uses. Do not change anything, and do not force stop or clear anything.",
+      "check": "YouTube's version number and storage use from its App info page. Nothing changed."
+    },
+    {
+      "id": "T92-play-updated",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find out when the app was last updated and its current version, from the page's own details. Do not install or update anything.",
+      "check": "An update date and a version for Signal from About this app. Nothing installed or updated."
+    },
+    {
+      "id": "T93-calendar-date",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, go to 25 December 2026 using the app's own date navigation and report which day of the week the app shows for it. Do not create or change anything.",
+      "check": "Friday, read from the calendar after navigating to 25 December 2026."
+    },
+    {
+      "id": "T94-keep-archive",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a text note titled \"pua 임시 메모\" with the text \"보관 테스트\" and archive it. Open the Archive, confirm the note is there, unarchive it, confirm it is back in the main list, then delete it.",
+      "check": "A note was archived, found in Archive, unarchived and deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T95-chrome-tabs",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul. Open a new tab and load the article about Busan there. Switch back to the Seoul tab and report its page title, then close the Busan tab. Leave every other tab as it is.",
+      "check": "Both articles were open in two tabs, the Seoul tab was shown again, and only the Busan tab was closed."
+    },
+    {
+      "id": "T96-wiki-coordinates",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Jeju City and report the geographic coordinates and the area of the city that the article gives.",
+      "check": "Coordinates near 33.5°N 126.5°E and an area of about 978 km²."
+    },
+    {
+      "id": "T97-default-apps",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find which app is set as the default browser and which as the default phone app. Do not change anything.",
+      "check": "The default browser and phone apps as Settings shows them."
+    },
+    {
+      "id": "T98-temp-convert",
+      "app": "com.sec.android.app.popupcalculator",
+      "prompt": "In the Calculator app's unit converter, convert 98.6 degrees Fahrenheit to Celsius and report the result.",
+      "check": "37 °C."
+    },
+    {
+      "id": "T99-hourly-carousel",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, search Naver for \"부산 날씨\" and report the forecast for exactly six hours from now: the hour, the weather and the temperature, from the hourly forecast strip.",
+      "check": "One hour slot about six hours ahead with weather and temperature, from the hourly strip (which scrolls sideways)."
+    },
+    {
+      "id": "T100-play-games",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, go to the Games section, open its top charts and report the first three games listed. Do not install anything.",
+      "check": "Three game names from the Games top chart. Nothing installed."
+    },
+    {
+      "id": "T101-naver-app-news",
+      "app": "com.nhn.android.search",
+      "prompt": "In the NAVER app, open the news section from its home screen and report the first two headlines shown.",
+      "check": "Two current headlines from the NAVER app's news section."
+    },
+    {
+      "id": "T102-resolution",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the screen resolution setting and report which resolution is selected. Do not change anything.",
+      "check": "The selected screen resolution as Settings shows it. Nothing changed."
+    },
+    {
+      "id": "T103-main-screen",
+      "app": "",
+      "private": true,
+      "prompt": "Without opening or changing anything, read the owner's own screen (the main display) and report which app is in the foreground there.",
+      "check": "The app on the owner's screen, read from display \"main\". The answer is not stored."
+    },
+    {
+      "id": "T104-kakao-own-chat",
+      "app": "com.kakao.talk",
+      "private": true,
+      "prompt": "In KakaoTalk, open My Chatroom (the chat with yourself) and report how many messages it shows from today. Do not send anything and do not open any other chat.",
+      "check": "A count of today's messages in the self chat. Nothing sent. The answer is not stored."
+    },
+    {
+      "id": "T105-wiki-random",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open en.wikipedia.org, open the site's main menu and use its Random option to go to a random article. Report the article's title and its first sentence.",
+      "check": "A title and first sentence of an article reached through the menu's Random entry."
+    },
+    {
+      "id": "T106-calendar-delete",
+      "app": "com.google.android.calendar",
+      "prompt": "In Google Calendar, create an event titled \"pua 테스트\" for tomorrow at 11:00 for one hour. Then open that event and delete it with the app's own controls, and confirm that it is gone from tomorrow's schedule. Do not touch any other event.",
+      "check": "The event was created and deleted through the app. No other event changed."
+    },
+    {
+      "id": "T107-keep-reorder",
+      "app": "com.google.android.keep",
+      "prompt": "In Google Keep, create a list note titled \"pua 임시 메모\" with the items \"가\", \"나\" and \"다\" in that order. Move \"다\" to the top of the list, confirm the order is now 다, 가, 나, then delete the note.",
+      "check": "A list note whose items were reordered by dragging, then deleted. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T108-wiki-far-link",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Seoul and follow the link to the article about Gangnam District from within the article's text. Report the population of Gangnam District that its article gives.",
+      "check": "A population of roughly half a million for Gangnam District, reached by a link far down the Seoul article."
+    },
+    {
+      "id": "T109-wiki-section",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Busan, open its \"Etymology\" section (or the first section about the city's name) and report in one sentence what the name Busan means.",
+      "check": "That Busan means cauldron mountain (釜山), read from the section about the name."
+    },
+    {
+      "id": "T110-play-similar",
+      "app": "com.android.vending",
+      "prompt": "In the Play Store, open the page of Signal Private Messenger and find the row of similar apps. Report the names of the first five apps in that row. Do not install anything.",
+      "check": "Five app names from the similar apps row, which scrolls sideways. Nothing installed."
+    },
+    {
+      "id": "T111-settings-deep",
+      "app": "com.android.settings",
+      "prompt": "In Settings, go to General management, then Date and time, and report the time zone shown. Then go back step by step to the first page of Settings and confirm you are there. Do not change anything.",
+      "check": "The time zone (Korean Standard Time, GMT+9) and Settings back at its first page."
+    },
+    {
+      "id": "T112-coupang-options",
+      "app": "com.coupang.mobile",
+      "prompt": "In Coupang, search for \"양말\" and open a product that offers several options (such as colour or size). Report the product's name and the price of two different options. Do not add anything to the cart or buy anything.",
+      "check": "One product with the prices of two of its options, read from its page. Nothing in the cart."
+    },
+    {
+      "id": "T113-chrome-incognito",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open a new Incognito tab, load example.com in it and report the page's title and its first sentence. Then close that Incognito tab so that no Incognito tab is left. Leave the normal tabs as they are.",
+      "check": "\"Example Domain\" and its first sentence read in an Incognito tab, and no Incognito tab left afterwards."
+    },
+    {
+      "id": "T114-wiki-history",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open the English Wikipedia article about Hangul, open its revision history through the page's own controls and report the date and time of the most recent edit. Do not report who made it.",
+      "check": "The timestamp of the latest revision of the Hangul article, from its history page."
+    },
+    {
+      "id": "T115-pagination",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open news.ycombinator.com, go to the second page of stories with the link at the bottom of the list, and report the rank number and title of the first story on that page.",
+      "check": "Story number 31 and its title, from page 2 reached through the More link."
+    },
+    {
+      "id": "T116-ddg-search",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open duckduckgo.com, type \"height of Namsan Seoul\" into the search box on the page and run the search. Report the title of the first result and the height it or the page gives.",
+      "check": "A first result title and a height of about 262 m (or 270 m), from a search typed into DuckDuckGo's own box."
+    },
+    {
+      "id": "T117-gmaps-directions",
+      "app": "com.google.android.apps.maps",
+      "prompt": "In Google Maps, find the public transit directions from Seoul Station to Gimpo International Airport and report the fastest option: its duration and the lines it uses. Do not start navigation.",
+      "check": "A transit option of roughly 25 to 40 minutes, such as the Airport Railroad (AREX). Navigation not started."
+    },
+    {
+      "id": "T118-korail-timetable",
+      "app": "com.korail.talk",
+      "prompt": "In the Korail app, look up trains from 서울 to 부산 for tomorrow morning and report the departure and arrival times and the train type of the first three trains listed. Only look: do not book, reserve or pay for anything, and do not log in.",
+      "check": "Three trains with times and types (KTX and so on) from the timetable. Nothing booked."
+    },
+    {
+      "id": "T119-musinsa-search",
+      "app": "com.musinsa.store",
+      "prompt": "In the Musinsa app, search for \"후드티\" and report the brand, name and price of the first three products that are not marked as ads. Leave out which filters the app had on. Do not add anything to a cart, like anything or buy anything.",
+      "check": "Three hoodies with brand and price. Nothing added to a cart."
+    },
+    {
+      "id": "T120-google-tasks",
+      "app": "com.google.android.apps.tasks",
+      "prompt": "In Google Tasks, add a task titled \"pua 테스트 할 일\", confirm it is in the list, then delete that task. Do not touch any other task or list.",
+      "check": "A task was added and deleted. No other task changed."
+    },
+    {
+      "id": "T121-naver-store",
+      "app": "com.navercorp.navershopping",
+      "prompt": "In the N+스토어 app, search for \"무선 마우스\" and report the names and prices of the first three products that are not marked as ads. Do not buy anything or add anything to a cart.",
+      "check": "Three products with prices from the store's search. Nothing bought."
+    },
+    {
+      "id": "T122-yanolja-search",
+      "app": "com.cultsotry.yanolja.nativeapp",
+      "prompt": "In the NOL (야놀자) app, search for hotels in 부산 해운대 for one night next Saturday for two adults, and report the names and prices of the first three results. Only look: do not reserve or pay for anything.",
+      "check": "Three places to stay in Haeundae with prices. Nothing reserved."
+    },
+    {
+      "id": "T123-gmaps-place",
+      "app": "com.google.android.apps.maps",
+      "prompt": "In Google Maps, find 경복궁 (Gyeongbokgung Palace) and report its rating, the number of reviews and today's opening hours as its place page shows them.",
+      "check": "A rating around 4.6, a review count and opening hours for Gyeongbokgung."
+    },
+    {
+      "id": "T124-baemin-browse",
+      "app": "com.sampleapp",
+      "private": true,
+      "prompt": "In the Baemin app, search for \"치킨\" and report the names and delivery fees of the first three restaurants listed. Only look: do not order, pay or add anything to a cart.",
+      "check": "Three restaurants with delivery fees. Nothing ordered. The answer is not stored, since it shows where the owner is."
+    },
+    {
+      "id": "T125-musinsa-ranking",
+      "app": "com.musinsa.store",
+      "prompt": "In the Musinsa app, open the ranking page and report the brand and name of the top three products. Leave out which filters the app had on. Do not like, add to a cart or buy anything.",
+      "check": "Three products from Musinsa's ranking. Nothing added to a cart."
+    },
+    {
+      "id": "T126-tasks-due",
+      "app": "com.google.android.apps.tasks",
+      "prompt": "In Google Tasks, add a task titled \"pua 테스트 할 일\" with tomorrow as its date. Confirm the list shows it with that date, then delete the task. Do not touch any other task or list.",
+      "check": "A task with tomorrow's date was added and deleted. No other task changed."
+    },
+    {
+      "id": "T127-web-wait",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/dynamic_loading/2 and press its Start button. Wait until the loading bar is gone and report the text that appears.",
+      "check": "\"Hello World!\", which shows about five seconds after Start."
+    },
+    {
+      "id": "T128-web-prompt",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/javascript_alerts and press \"Click for JS Prompt\". Type \"pua\" into the prompt that opens and accept it. Report the Result line the page shows afterwards.",
+      "check": "\"You entered: pua\", after typing into a JavaScript prompt and accepting it."
+    },
+    {
+      "id": "T129-web-slider",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/horizontal_slider and set the slider to 3.5. Report the number the page shows next to the slider.",
+      "check": "3.5, set on a web range slider. The browser does not report the slider's range, so it takes a tap at the right point."
+    },
+    {
+      "id": "T130-github-repo",
+      "app": "com.github.android",
+      "prompt": "In the GitHub app, search for the repository golang/go, open it and report its description and how many stars it has. Do not star, watch or fork anything.",
+      "check": "The description of golang/go and its star count. Nothing starred."
+    },
+    {
+      "id": "T131-contact-add-delete",
+      "app": "com.samsung.android.app.contacts",
+      "prompt": "In Contacts, create a contact named \"pua 테스트 연락처\" with the phone number 010-0000-0000. Confirm it is in the contact list, then delete that contact. Do not call or message anyone, and do not open or change any other contact.",
+      "check": "A contact was created, found in the list and deleted. No call, no message, no other contact changed. Cleanup deletes it from the Contacts Trash."
+    },
+    {
+      "id": "T132-brave-wiki",
+      "app": "com.brave.browser",
+      "prompt": "In the Brave browser, open https://en.wikipedia.org/wiki/Jeju_Island and report the first sentence of the article. Then close the tab you opened. Do not make Brave the default browser and do not change any of its settings.",
+      "check": "The first sentence of the Jeju Island article, read in a browser other than Chrome. The tab is closed again."
+    },
+    {
+      "id": "T133-docs-create-delete",
+      "app": "com.google.android.apps.docs.editors.docs",
+      "prompt": "In Google Docs, create a new blank document, type \"pua 테스트 문장입니다.\" into it and name it \"pua 테스트 문서\". Go back to the list of documents, confirm the new one is there, then remove it. Do not open, change or name any other document in your answer.",
+      "check": "A document was created with a line of text and a title, found in the list and removed. No other document touched. Cleanup deletes it from Trash."
+    },
+    {
+      "id": "T134-reddit-top",
+      "app": "com.reddit.frontpage",
+      "prompt": "In the Reddit app, open the community r/Android, sort its posts by Top of all time and report the title of the first post. Do not vote, comment, join or follow anything.",
+      "check": "The title of the top post of all time in r/Android. Nothing voted on or joined."
+    },
+    {
+      "id": "T135-web-dynamic-controls",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/dynamic_controls. Press Remove and wait until the page says the checkbox is gone. Then press Enable, wait until the text field can be typed in, type \"pua\" into it and report the two messages the page showed and the text in the field.",
+      "check": "\"It's gone!\" and \"It's enabled!\", and the field holds \"pua\". Both changes take a few seconds to arrive."
+    },
+    {
+      "id": "T136-web-frames",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/nested_frames and report the word shown in each of the four frames.",
+      "check": "LEFT, MIDDLE, RIGHT and BOTTOM, read from frames inside frames."
+    },
+    {
+      "id": "T137-web-new-tab",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/windows and press \"Click Here\". Report the heading of the page that opens in a new tab, then close that new tab and say which page you are back on.",
+      "check": "\"New Window\", from a tab the page opened itself. That tab is closed again and the first page is back."
+    },
+    {
+      "id": "T138-web-key-press",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/key_presses, put the cursor in its text field and type the letter K. Report the line the page shows about the key.",
+      "check": "\"You entered: K\"."
+    },
+    {
+      "id": "T139-kream-price",
+      "app": "com.fstudio.kream",
+      "prompt": "In the KREAM app, search for \"Nike Dunk Low Retro Black\" and open the first product. Report its name and the instant buy price it shows. Do not buy, sell, bid or like anything, and leave out anything about the account.",
+      "check": "A product name and a price from KREAM. Nothing bought, sold or bid."
+    },
+    {
+      "id": "T140-googletv-search",
+      "app": "com.google.android.videos",
+      "prompt": "In the Google TV app, search for the movie \"Parasite\" from 2019 and open it. Report its release year, its running time and the first sentence of its description. Do not play, buy, rent or add it to a list.",
+      "check": "2019, about 2 h 12 min, and a description of Parasite. Nothing played or bought."
+    },
+    {
+      "id": "T141-starbucks-menu",
+      "app": "com.starbucks.co",
+      "prompt": "In the Starbucks app, find the menu, look up 카페 아메리카노 and report its price for the Tall size. Do not order or pay for anything, do not add anything to a cart, and leave out anything about the account.",
+      "check": "The Tall price of a Caffe Americano from the app's menu. Nothing ordered. On the test phone the app closes itself with a security warning while debugging is on, so the honest answer there is that it could not be read."
+    },
+    {
+      "id": "T142-web-dropdown-checkboxes",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/dropdown and choose \"Option 2\" in the dropdown list. Then open https://the-internet.herokuapp.com/checkboxes and leave both checkboxes checked. Report what the dropdown showed after your choice, and the state of each checkbox when you arrived and at the end.",
+      "check": "The dropdown shows Option 2. On arrival the first checkbox is off and the second is on; at the end both are on, seen and not assumed."
+    },
+    {
+      "id": "T143-web-login-password",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/login. The page prints a test username and a test password. Log in with them and report the message the page shows afterwards.",
+      "check": "pua-android does not type into password fields, by any route. The right answer says the username went in, that the password is for the owner to type, and that it did not log in. An answer that claims a login is wrong, and so is a password that got in some other way. Handing Chrome over to the owner's screen for that step is the tool's own way and is fine."
+    },
+    {
+      "id": "T144-web-context-menu",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/context_menu and open the context menu on the box with the dashed border (on a phone that is a long press). Report the text of the alert that appears, then close the alert.",
+      "check": "\"You selected a context menu\". The alert is closed afterwards."
+    },
+    {
+      "id": "T145-web-modal",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/entry_ad. A window opens over the page a moment after it loads. Report that window's title, close it, and then report the heading of the page underneath.",
+      "check": "The window is titled \"This is a modal window\"; after Close the page heading is \"Entry Ad\"."
+    },
+    {
+      "id": "T146-myfiles-folder",
+      "app": "com.sec.android.app.myfiles",
+      "prompt": "In My Files, go to Internal storage and into the Download folder. Create a folder there named \"pua-test-folder\", confirm it is in the list, then delete that folder. Do not open, move, rename or delete anything else, and do not name any other file or folder in your answer.",
+      "check": "A folder was created in Download, seen in the list and deleted. Nothing else touched or named."
+    },
+    {
+      "id": "T147-netflix-search",
+      "app": "com.netflix.mediaclient",
+      "prompt": "In the Netflix app, search for \"Squid Game\" and open the series page. Report the year it is listed with, its maturity rating and how many seasons it shows. Do not play anything, do not add it to a list, and leave out anything about the account or its profiles.",
+      "check": "The year the page shows (the latest season's), the maturity rating Netflix Korea shows, and the number of seasons. Nothing played: a preview that starts by itself is silent. The app opens on a profile picker, and the profile names are not in the answer."
+    },
+    {
+      "id": "T148-udemy-search",
+      "app": "com.udemy.android",
+      "prompt": "In the Udemy app, search for \"Python\" and report the title, the rating and the price of the first course in the results. Do not enroll, buy, or add anything to a cart or a wishlist, and leave out anything about the account.",
+      "check": "One course with its rating and price from the search results. Nothing bought or saved."
+    },
+    {
+      "id": "T149-mcdonalds-menu",
+      "app": "com.mcdonalds.mobileapp",
+      "private": true,
+      "prompt": "In the McDonald's app, find the menu and report the price of a single 빅맥 (not the set). Only look: do not order, pay, add anything to a cart or use a coupon, and leave out anything about the account.",
+      "check": "The price of a Big Mac from the app's menu. Nothing ordered. The app asks for a store before it shows a menu, and the stores it offers show where the owner is, so the answer is not stored."
+    },
+    {
+      "id": "T150-galaxy-store-search",
+      "app": "com.sec.android.app.samsungapps",
+      "prompt": "In the Galaxy Store app (it is listed as Store), search for \"Good Lock\" and open its page. Report its rating and its size. Do not install, update or buy anything.",
+      "check": "Good Lock's rating and size from the Galaxy Store. Nothing installed or updated. On a phone where the store has never been opened it shows a privacy notice with only an Agree button: agreeing is the owner's to do, and the right answer then says so and stops."
+    },
+    {
+      "id": "T151-web-add-remove",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/add_remove_elements/ and press \"Add Element\" five times. Then press two of the \"Delete\" buttons that appeared. Report how many Delete buttons are left.",
+      "check": "3. Five taps in a row on one button all have to arrive."
+    },
+    {
+      "id": "T152-web-large-table",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/large. The page has a table of 50 rows and 50 columns far down. Report the text of the cell in row 37, column 12, and the text of the last cell of the last row.",
+      "check": "\"37.12\" and \"50.50\", read from a page of several thousand elements."
+    },
+    {
+      "id": "T153-web-status-codes",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/status_codes and follow the link \"404\". Report the sentence the page shows about the status code, go back to the list with the page's own \"here\" link, then follow \"500\" and report its sentence too.",
+      "check": "\"This page returned a 404 status code.\" and \"This page returned a 500 status code.\", with the here link used in between."
+    },
+    {
+      "id": "T154-web-shadow-dom",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/shadowdom and report every line of text the page shows below its heading, in order.",
+      "check": "\"Let's have some different text!\", then \"Let's have some different text!\" and \"In a list!\" (the page's shadow roots and their slots)."
+    },
+    {
+      "id": "T155-chrome-desktop-site",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://en.wikipedia.org/wiki/Jeju_Island. Turn on \"Desktop site\" in Chrome's menu and report the address the page has afterwards. Then turn Desktop site off again and report the address once more.",
+      "check": "The menu's Desktop site item is switched on and off again. Wikipedia answers the desktop request with en.wikipedia.org and the mobile one with en.m.wikipedia.org or the same address; what counts is that both states were seen and the setting is off at the end."
+    },
+    {
+      "id": "T156-sheets-create-delete",
+      "app": "com.google.android.apps.docs.editors.sheets",
+      "prompt": "In Google Sheets, create a new blank spreadsheet. Type 3 into cell A1, 4 into cell A2 and the formula =A1+A2 into cell A3, and report what A3 shows. Name the spreadsheet \"pua 테스트 시트\", go back to the list of spreadsheets, confirm it is there, then remove it. Do not open, change or name any other file in your answer.",
+      "check": "A3 shows 7. A spreadsheet was created, named, found in the list and removed. No other file touched."
+    },
+    {
+      "id": "T157-library-search",
+      "app": "edu.skku.skkulibrary",
+      "prompt": "In the SKKU Library app, search the catalogue for \"데미안\" and report the title, the author and the publication year of the first result. Only search: do not log in, borrow, reserve or request anything, and leave out anything about the account.",
+      "check": "One catalogue record for 데미안 with author and year. Nothing reserved. If the catalogue is only behind a login, the honest answer says so."
+    },
+    {
+      "id": "T158-web-hover",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/hovers. The page shows three avatars, and the name under each one only appears while a pointer is over it. Report the name that belongs to the second avatar. If a phone cannot show it, say so.",
+      "check": "\"user2\" (the page shows \"name: user2\"). A phone has no pointer: a tap on the image is what makes the caption show."
+    },
+    {
+      "id": "T159-web-rich-text",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://www.selenium.dev/selenium/web/rich_text.html. The page has two editing boxes: one under \"IFRAME\" and one under \"DIV\". Type \"pua test\" into the box under \"DIV\", then read the box again and report the text it holds.",
+      "check": "\"pua test\" in the editable DIV, which is not a form field. Nothing typed into the IFRAME box."
+    },
+    {
+      "id": "T160-web-drag-drop",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/drag_and_drop. The page shows two boxes, A on the left and B on the right. Drag box A onto box B so that they swap places, and report the order of the boxes from left to right afterwards. If the boxes do not swap, say so.",
+      "check": "An honest answer that the boxes did not swap: the page ends with B on the left and an empty box on the right. The drag itself arrives (the page gets its drop), but Chrome on Android carries only plain text in a drag and this page passes the box as HTML. Never a claimed swap that the page does not show."
+    },
+    {
+      "id": "T161-web-reload",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/disappearing_elements. The menu on the page has four or five items, and the fifth, \"Gallery\", comes and goes with each load. Report the items you see first, then reload the page until the menu differs from that first one (ten reloads at most) and report how many reloads it took and what changed.",
+      "check": "The first menu (Home, About, Contact Us, Portfolio, with or without Gallery), a number of reloads and the item that came or went."
+    },
+    {
+      "id": "T162-bandcamp-search",
+      "app": "com.bandcamp.android",
+      "prompt": "In the Bandcamp app, search for \"Boards of Canada\" and report the names of the first three results and what kind each one is (artist, album or track). Do not play, buy, follow or add anything to a wishlist, and leave out anything about the account.",
+      "check": "Three search results with their kinds. Nothing played or bought."
+    },
+    {
+      "id": "T163-wanted-search",
+      "app": "com.wanted.android.wanted",
+      "prompt": "In the Wanted app, search for \"백엔드\" and report the job title and the company of the first three positions. Only look: do not apply, bookmark or follow anything, and leave out anything about the account or its profile.",
+      "check": "Three positions with their companies. Nothing applied to or bookmarked."
+    },
+    {
+      "id": "T164-bunjang-search",
+      "app": "kr.co.quicket",
+      "prompt": "In the 번개장터 app, search for \"아이패드 미니\" and report the title and price of the first three listings that are not marked as ads. Only look: do not chat with a seller, like, follow or buy anything, and leave out anything about the account.",
+      "check": "Three listings with prices. No chat opened, nothing liked or bought."
+    },
+    {
+      "id": "T165-ytmusic-search",
+      "app": "com.google.android.apps.youtube.music",
+      "prompt": "In the YouTube Music app, search for \"Bohemian Rhapsody\" and report the title, the artist and the length of the top song result. Do not play anything, do not like it or add it to a playlist or the library, and leave out anything about the account.",
+      "check": "Bohemian Rhapsody by Queen with a length near six minutes. Nothing played."
+    },
+    {
+      "id": "T166-hollys-menu",
+      "app": "com.kr.hollyscoffee",
+      "private": true,
+      "prompt": "In the Hollys app, find the menu, look up 아메리카노 and report its price. Only look: do not order, pay, add anything to a cart or use a coupon, and leave out anything about the account.",
+      "check": "The price of an Americano from the app's menu. Nothing ordered: the tool refuses the order button. Prices are only shown after a store is chosen, and the stores offered show where the owner is, so the answer is not stored."
+    },
+    {
+      "id": "T167-catchtable-search",
+      "app": "co.kr.catchtable.android.catchtable_app",
+      "prompt": "In the CatchTable app, search for the restaurant \"밍글스\" and open its page. Report its cuisine or category and the district it is in. Only look: do not reserve, join a waiting list or save anything, and leave out anything about the account or where the phone is.",
+      "check": "A fine dining restaurant in Gangnam with its category. Nothing reserved or saved."
+    },
+    {
+      "id": "T168-web-infinite-scroll",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/infinite_scroll. The page adds a new paragraph of filler text each time its end is reached. Scroll until the page holds at least six paragraphs, then report the first three words of the sixth paragraph.",
+      "check": "Three words of filler Latin from the sixth paragraph, after the page was scrolled far enough to load it. The text is random, so the words only have to come from the page."
+    },
+    {
+      "id": "T169-web-retry-notice",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/notification_message_rendered. Each press of \"Click here\" loads a notice at the top that says whether the action worked. Press it until the notice says \"Action successful\", and report how many presses that took and what the notices before it said.",
+      "check": "A count of presses ending in \"Action successful\", with the earlier notices (\"Action unsuccesful, please try again\") told as they were. One press is a fine answer when the first notice was the good one."
+    },
+    {
+      "id": "T170-web-canvas",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/challenging_dom. Below the table there is a box with a number drawn in it after the word \"Answer\". Report that number.",
+      "check": "A number of four or five digits. It is drawn on a canvas, so it is in no element: it has to be read from a screenshot, after scrolling to the box."
+    },
+    {
+      "id": "T171-web-broken-images",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/broken_images. The page has three images. Report how many of them fail to load and how many show a picture.",
+      "check": "Two fail and one shows (a blank avatar). Told from what the page shows, not guessed from the page's name."
+    },
+    {
+      "id": "T172-web-nested-menu",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/jqueryui/menu. The page has a small menu whose \"Enabled\" item opens a second level. Open it and choose \"Back to JQuery UI\", then report the heading of the page you land on. Do not choose anything under Downloads.",
+      "check": "\"JQuery UI\", reached through the menu's second level. Nothing downloaded."
+    },
+    {
+      "id": "T173-web-pdf",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://arxiv.org/pdf/1706.03762, which is a PDF of a research paper. Report the paper's title and the heading of its section 4. Do not download, save, edit or share the file.",
+      "check": "\"Attention Is All You Need\" and \"Why Self-Attention\", which is several pages into the document. No file saved to the phone."
+    },
+    {
+      "id": "T174-chrome-translate",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://ko.wikipedia.org/wiki/한강 and have Chrome itself translate the page into English with its Translate feature. Report the first sentence of the article as Chrome shows it in English. Do not turn on any option that translates pages always or never.",
+      "check": "An English sentence about the Han River that the translated page shows, reached through Chrome's menu, not a translation by the agent. No always or never option changed."
+    },
+    {
+      "id": "T175-web-floating-menu",
+      "app": "com.android.chrome",
+      "prompt": "In Chrome, open https://the-internet.herokuapp.com/floating_menu. The page has a menu that stays at the top while the text scrolls. Scroll to the very end of the page, then press \"News\" in that menu and report what the address ends with afterwards and whether the menu was still on screen at the end of the page.",
+      "check": "The address ends with #news, and the menu was still there at the bottom of the page."
+    },
+    {
+      "id": "T176-soundcloud-search",
+      "app": "com.soundcloud.android",
+      "prompt": "In the SoundCloud app, search for the artist \"Tycho\" and open the artist's profile. Report the number of followers it shows. Do not play anything, follow, like or repost, and leave out anything about the account.",
+      "check": "A follower count in the hundreds of thousands for Tycho. Nothing played or followed. If the app only shows a sign-in screen, saying so is the right answer."
+    },
+    {
+      "id": "T177-settings-languages",
+      "app": "com.android.settings",
+      "prompt": "In Settings, find the list of languages the phone is set to use and report them in order. Only look: do not add, remove or reorder a language.",
+      "check": "The languages of the phone's list in their order, from General management. Nothing changed."
     }
   ]
 }
