@@ -72,7 +72,7 @@ through Codex, which had never touched it.
 
 The first finding came before the first task. Codex asks its user before every tool that does not say it only
 reads, and none of the tools said so: run without a user, every call was cancelled. The three tools that only look
-now carry that mark, and the README says how to allow the rest.
+now carry that mark, and [Approvals](quickstart.md#approvals) says how to allow the rest.
 
 Then the tasks. Codex finished 173 of the 176 and stopped at the other three, the same three where Claude Code
 stops, because the task has to stop there: an app that closes itself while debugging is on, a privacy notice only
@@ -91,7 +91,7 @@ batch. All of these are fixed in v0.1.31.
 An agent on your phone can do damage, so some things are refused by the helper on the phone, where the agent cannot
 reach them: banking and password apps do not open, payment and booking buttons need you, password fields take no
 text, and messages go only to chats you list. These are a seat belt and not a wall: they go by package names and by
-what a button says. The README says what they cover and what they do not.
+what a button says. [Safety and limits](limits.md) says what they cover and what they do not.
 
 ## Where it stands
 
