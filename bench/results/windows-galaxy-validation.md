@@ -44,6 +44,8 @@ The Windows v0.1.31 release ran over USB on the same S26+ for both models. Wall 
 
 [Audio restoration checks on this phone](windows-galaxy-audio.md)
 
+[Chrome foreground and tab-group checks on this phone](windows-galaxy-chrome-foreground.md)
+
 ## Earlier benchmark rounds
 
 The six-task round took 153.94 seconds on PUA v0.1.7. Five tasks completed in the specified app. The alarm worked in Google Clock on the first attempt and in Samsung Clock on a separate retry. On v0.1.8, all eleven extended tasks reached their verified outcomes in 242.42 seconds. The two rounds cover different tasks.
