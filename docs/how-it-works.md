@@ -36,8 +36,38 @@ Much of the gap in the [benchmark](benchmark.md) comes from doing less:
 - An alarm, a timer or a calendar event opens already filled in.
 - Web pages are read as paragraphs, not as one line per element.
 
-## The phone-side server
+## Built, not wrapped
 
-The helper is a small Java program that runs with `app_process` under the shell user, the same way `adb shell` does. It is committed as a built jar and embedded in the binary. It reads the screens, sends touches and keys, enforces the owner's [limits](limits.md), and exits when its work is done.
+The usual way to drive a phone from a computer is to put the phone's stock command line tools in a row: one to dump the screen, one to tap, one to take a picture, and a fixed pause between them. pua-android is not built that way. A phone that someone is using at the same time asks for things that row does not do: a display of its own, knowing when a screen is ready, and telling the agent only what changed.
+
+It borrows two things. `adb` is the cable to the phone, and the MCP SDK is how it speaks to the agent: the Go module has no other direct dependency. What sits between them is this project's own code, about five thousand lines of Java on the phone and as many of Go on the computer, tests not counted.
+
+### On the phone
+
+The helper is a server, not a script. It is a Java program that the computer pushes over adb and starts with `app_process` under the shell user, the same way `adb shell` runs a command. It opens its own connection to Android's UI automation service, with the flag that leaves your accessibility services on, and stays up for the session: a read or a tap is one line of JSON on an open socket, not a new process each time. It is committed as a built jar and embedded in the binary.
+
+| Part | What it does | Why it is there |
+| --- | --- | --- |
+| [`Displays`](../server/src/dev/pua/server/Displays.java) | Creates the hidden display, starts apps on it, mutes them and captures its frames | The set of flags that keeps focus, the keyboard and the sound on your screen, also while the phone is locked, was found by trial on a real phone |
+| [`Automation`](../server/src/dev/pua/server/Automation.java) | Reads the UI tree of every display and gives each element a ref such as `@e12` | A ref stays with the element it names from one read to the next, so an action can use what an earlier read showed |
+| [`Events`](../server/src/dev/pua/server/Events.java) | Follows accessibility events to tell when a screen has settled | No fixed pauses. It tells a page that is loading from a stopwatch that will never stop, and an animation from both |
+| [`Input`](../server/src/dev/pua/server/Input.java) | Injects touches, gestures and keys into the display they are meant for | A browser can drop a tap when the next touch comes too soon, so the timing is kept here |
+| [`Scroller`](../server/src/dev/pua/server/Scroller.java) | Scrolls, then checks that something moved | Some containers accept a scroll and move nothing |
+| [`TextEntry`](../server/src/dev/pua/server/TextEntry.java) | Pastes, types or sets a text, whichever the app keeps, and checks the field | Korean goes in without a keyboard switch, and your clipboard is put back |
+| [`Guard`](../server/src/dev/pua/server/Guard.java) and [`Policy`](../server/src/dev/pua/server/Policy.java) | Check every tap against the owner's [limits](limits.md), also a tap by coordinates | The limits sit on the phone, where no tool call gets around them |
+
+A few chores at the edges still go through the phone's own shell commands: `am` to start an activity, `cmd package` to ask which app opens a link, `screencap` for a picture of your own screen.
+
+### On the computer
+
+| Part | What it does | Why it is there |
+| --- | --- | --- |
+| [`screen`](../internal/screen/screen.go) | Turns what the phone sends into text: one line per element, a web page as paragraphs, and after an action only what changed | This is where a screen gets cheap for an agent to read |
+| [`session`](../internal/session/session.go) and [`mcpserver`](../internal/mcpserver/mcpserver.go) | The nine tools and the CLI, over one connection that comes back by itself | An agent gets the same phone whether it speaks MCP or runs a command |
+| [`phone`](../internal/phone/phone.go) | Carries the helper inside the binary, pushes it, starts it and replaces one from another build | Nothing to install on the phone by hand |
+
+### And the harness
+
+The harness in [`bench/`](../bench/) is written here too. It gives a headless agent the phone tools and nothing else, runs a task, and records the time, the model calls and the tokens of every run. Most of the parts above were not planned up front: they are there because a run in that harness went wrong without them.
 
 How the project got here, and what the phone taught along the way, is in [the story](story.md).

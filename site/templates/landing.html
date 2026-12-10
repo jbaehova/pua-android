@@ -214,7 +214,27 @@
       <p>A helper pushed over adb gives the agent a display of its own, hidden and muted, next to yours.</p>
     </div>
   </div>
-  <p class="measure"><a href="docs/how-it-works/">More on how it works</a>, and <a href="docs/story/">the story of how it was built</a>: one phone, a growing list of tasks, and every failure read.</p>
+  <h3 class="sub">Built, not wrapped</h3>
+  <p class="measure">adb is only the cable, and the MCP SDK is the one dependency. What sits between them is this project's own code: about five thousand lines of Java on the phone and as many of Go on your computer, written for a phone that someone else is using at the same time.</p>
+  <ul class="without built">
+    <li>
+      <h3>A server, not a script</h3>
+      <p>The helper stays up for the session with its own connection to Android's UI automation. A read or a tap is one line on an open socket, not a new process each time.</p>
+    </li>
+    <li>
+      <h3>It knows when a screen is ready</h3>
+      <p>It follows accessibility events, with no fixed pauses, and tells a page that is loading from a stopwatch that never stops.</p>
+    </li>
+    <li>
+      <h3>It says only what changed</h3>
+      <p>A screen becomes text, a web page becomes paragraphs, and an action answers with only what changed.</p>
+    </li>
+    <li>
+      <h3>It checks its own actions</h3>
+      <p>A scroll that moved nothing and a text the app did not keep are caught on the phone, before the agent is told.</p>
+    </li>
+  </ul>
+  <p class="measure"><a href="docs/how-it-works/#built-not-wrapped">The parts, and why each one is there</a>. <a href="docs/how-it-works/">More on how it works</a>, and <a href="docs/story/">the story of how it was built</a>: one phone, a growing list of tasks, and every failure read.</p>
 </section>
 
 <section class="band wrap" id="limits">

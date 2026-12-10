@@ -196,6 +196,7 @@ figcaption b { font-weight: 500; color: var(--ink); margin-right: 0.6em; }
 .without li { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 6px 40px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .without h3 { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.02em; }
 .without p { color: var(--mute); margin: 0; max-width: 58ch; }
+.without.built + .measure { margin-top: 1.6rem; }
 .struck { position: relative; display: inline-block; white-space: nowrap; }
 .struck svg { position: absolute; left: -5px; top: 50%; width: calc(100% + 10px); height: 12px; transform: translateY(-42%); overflow: visible; pointer-events: none; }
 .struck path { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; vector-effect: non-scaling-stroke; }

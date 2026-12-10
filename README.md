@@ -144,6 +144,14 @@ Server on the phone                pushed with adb, runs as the shell user, no A
    |- acts through accessibility actions, input events and the clipboard
 ```
 
+pua-android is not a wrapper around the phone's stock command line tools. `adb` is only the cable, and the MCP SDK is the Go module's one direct dependency. The server on the phone and the binary on the computer are this project's own code, written for a phone that someone else is using at the same time:
+
+- **It knows when a screen is ready.** The server follows accessibility events, with no fixed pauses, and tells a page that is loading from a stopwatch that never stops.
+- **It says only what changed.** A screen becomes text, a web page becomes paragraphs, and an action answers with only what changed.
+- **It checks its own actions.** A scroll that moved nothing and a text the app did not keep are caught on the phone, before the agent is told.
+
+[Built, not wrapped](docs/how-it-works.md#built-not-wrapped) goes through the parts and why each one is there.
+
 ### A real run
 
 <p align="center"><img src="assets/demo.gif" width="400" alt="Left: the owner's screen with a stopwatch that keeps running. Right: the agent's hidden screen, where Claude Code works out a tip split in Calculator and then opens a Wikipedia page."></p>
@@ -160,7 +168,7 @@ Server on the phone                pushed with adb, runs as the shell user, no A
 | [Safety and limits](docs/limits.md) | What you hand over, what is refused, the config file |
 | [Known limits](docs/known-limits.md) | What does not work yet, and why |
 | [Benchmark](docs/benchmark.md) | Everything measured so far, and the method |
-| [How it works](docs/how-it-works.md) | The hidden display and the helper on the phone |
+| [How it works](docs/how-it-works.md) | The hidden display, and the parts that were written for it |
 | [The story](docs/story.md) | One phone, a growing list of tasks, and every failure read |
 
 ## Status

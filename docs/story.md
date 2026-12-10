@@ -21,6 +21,10 @@ user, the same way `adb shell` does: there is no app to install and no accessibi
 ones you already use keep running. The helper reads the screens, sends touches and keys, and exits when the session
 ends.
 
+That helper is not the phone's stock tools in a row. It is a server written for this, and so is the binary that
+talks to it: adb is only the cable between them. [Built, not wrapped](how-it-works.md#built-not-wrapped) names the
+parts.
+
 An early version (v0.1.4) did the six tasks in 73 to 80 seconds with about 0.2 million input tokens, and the owner's screen
 did not change in any of 18 runs. Part of that gap is doing less per task: an action answers with only what changed,
 several steps go in one call, and an alarm, a timer or a calendar event opens already filled in.
