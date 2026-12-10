@@ -2,34 +2,74 @@
 
 Everything measured so far, on one phone: a Galaxy S25 with One UI 9 and Android 17, in December 2026. These are small samples. The harness is in [`bench/`](../bench/), so you can run it on your own phone.
 
-## Six everyday tasks, three tools
+## Six everyday tasks, seven tools, two agents
 
-An alarm, a timer, dark mode, a note with Korean text, a calendar event and a calculation, in system apps. Each was done by Claude Code in headless mode with Opus at high effort, with only the tool's MCP server attached. Same phone, same prompts.
+An alarm, a timer, dark mode, a note with Korean text, a calendar event and a calculation, in system apps. The best known tools that let an agent drive an Android phone over MCP, as of December 2026, did the same six, with the same prompts, on the same phone, in one night: first with Claude Code (Opus, high effort), then with Codex (gpt-6.2-sol, high effort). The agent had only the tool's MCP server, nothing else. Every run of every tool finished its task.
 
-| Six tasks, total | mobile-mcp 1.0.21 | agent-device 0.21.46 | pua-android |
+| Six tasks, Claude Code | Wall time | Model calls | Input tokens |
 | --- | --- | --- | --- |
-| Wall time | 230 s | 224 s | 73 to 80 s |
-| Model calls | 58 | 83 | 24 to 26 |
-| Input tokens | 1.82M | 5.07M | 0.21M to 0.23M |
-| Runs that took over the owner's screen | 6 of 6 | 6 of 6 | 0 of 18 |
+| **pua-android** | 67 s | 24 | 0.23M |
+| mobile-mcp | 216 s | 50 | 1.44M |
+| agent-device | 272 s | 102 | 6.44M |
+| android-pilot | 284 s | 56 | 0.57M |
+| Android-MCP | 351 s | 69 | 1.84M |
+| Appium MCP | 436 s | 203 | 9.37M |
+| Maestro | 468 s | 77 | 2.87M |
 
-The other tools were run once per task. pua-android v0.1.4 was run for three rounds, and the ranges are the three round totals; all 18 runs succeeded. In the second round the alarm task started with the first round's alarm still on the phone, which cost it three extra calls. Input tokens count the cached ones too.
+| Six tasks, Codex | Wall time | Model calls | Input tokens |
+| --- | --- | --- | --- |
+| **pua-android** | 123 s | 35 | 0.70M |
+| mobile-mcp | 247 s | 53 | 1.45M |
+| agent-device | 424 s | 111 | 3.61M |
+| Appium MCP | 503 s | 144 | 4.44M |
+| Android-MCP | 573 s | 76 | 1.86M |
+| Maestro | 703 s | 98 | 2.97M |
+| android-pilot | 775 s | 72 | 1.34M |
 
-Much of the gap comes from doing less per task: actions answer with only what changed, several steps go in one call, and alarms, timers and calendar events open already filled in.
+The rows are in order of wall time. Per task:
 
-The last row is not a surprise of these runs: the other two tools work on the screen you look at, by design, and the harness sends them to the home screen before each task.
+| Claude Code | calculator | dark mode | timer | calendar | alarm | note |
+| --- | --- | --- | --- | --- | --- | --- |
+| **pua-android** | 13 s | 9 s | 9 s | 10 s | 6 s | 20 s |
+| mobile-mcp | 46 s | 20 s | 19 s | 62 s | 39 s | 29 s |
+| agent-device | 10 s | 14 s | 16 s | 41 s | 27 s | 162 s |
+| android-pilot | 20 s | 20 s | 59 s | 28 s | 53 s | 105 s |
+| Android-MCP | 37 s | 41 s | 47 s | 103 s | 57 s | 65 s |
+| Appium MCP | 37 s | 43 s | 53 s | 101 s | 66 s | 136 s |
+| Maestro | 57 s | 33 s | 65 s | 131 s | 81 s | 102 s |
 
-## The same six tasks through Codex
+| Codex | calculator | dark mode | timer | calendar | alarm | note |
+| --- | --- | --- | --- | --- | --- | --- |
+| **pua-android** | 18 s | 16 s | 23 s | 15 s | 28 s | 24 s |
+| mobile-mcp | 41 s | 23 s | 26 s | 72 s | 45 s | 40 s |
+| agent-device | 34 s | 25 s | 49 s | 75 s | 91 s | 149 s |
+| Appium MCP | 41 s | 42 s | 44 s | 97 s | 52 s | 227 s |
+| Android-MCP | 45 s | 73 s | 86 s | 226 s | 54 s | 90 s |
+| Maestro | 65 s | 57 s | 60 s | 140 s | 78 s | 304 s |
+| android-pilot | 121 s | 32 s | 69 s | 54 s | 78 s | 422 s |
 
-| Six tasks through Codex | mobile-mcp 1.0.21 | pua-android |
-| --- | --- | --- |
-| Wall time | 310 s | 125 to 133 s |
-| Model calls | 69 | 30 to 34 |
-| Input tokens | 1.92M | 0.58M to 0.66M |
+What the numbers say:
 
-Both finished all six, mobile-mcp on the owner's screen again. Codex puts over 15,000 tokens of its own into every model call, whatever the tool, which is why the token gap is narrower here than with Claude Code.
+- pua-android took 67 s where the next fastest took 216 s with Claude Code, and 123 s against 247 s with Codex. It also used the fewest model calls and input tokens with both agents.
+- The Korean note is where the others lose most. Android-MCP and android-pilot type only Latin text by themselves, and their agents found other ways in, such as sending the text to Keep through a shell command. pua-android types Korean with the phone's own keyboard.
+- The calendar event is the other one. pua-android opens the event form already filled in. android-pilot's agent did the same through its shell tool, and was the second fastest at that task with Claude Code.
+- Every other tool works on the screen the owner looks at, by design, so all 72 of their runs took the owner's screen. pua-android works on its own hidden display: 0 of 12.
 
-agent-device is missing from this table: its run was spoiled by a helper that the tool before it had left on the phone, and it will be repeated.
+What each tool is and what it leaves on the phone:
+
+| Tool | Version | Made for | On the phone |
+| --- | --- | --- | --- |
+| [mobile-mcp](https://github.com/mobile-next/mobile-mcp) | 1.0.21 | Agents driving apps on phones and emulators | A helper process that stays for half an hour after a run |
+| [agent-device](https://github.com/callstack/agent-device) | 0.21.46 | Coding agents, with a CLI and a Node API | A snapshot helper app |
+| [Android-MCP](https://github.com/CursorTouch/Android-MCP) | 0.3.0 | Agents on Android over adb | Nothing |
+| [android-pilot](https://github.com/minhalvp/android-mcp-server) | 0.2.0a3 | Agents on Android over adb, with element refs | Nothing |
+| [Appium MCP](https://github.com/appium/appium-mcp) | 3.0.0 | Test automation | Three driver apps, and three system settings it changes for them |
+| [Maestro](https://github.com/mobile-dev-inc/Maestro) `maestro mcp` | CLI 2.13.0 | Test automation | Two driver apps |
+| pua-android | v0.1.31 and v0.1.32 | Your own phone, used while you use it | A helper process while a session runs, nothing after |
+
+Only one program can drive a phone's UI at a time, and Maestro's and Appium's drivers keep it until they are stopped. The harness stops every tool's leftovers before the next tool and checks that the phone is clean (`bench/free-automation.sh`). After the runs the driver apps were uninstalled and Appium's settings removed.
+
+Each tool ran each task once, so a single slow run counts in full. pua-android's own earlier rounds on these tasks are the spread to expect: 73 to 80 s over three rounds with Claude Code at v0.1.4, 123 to 133 s over three with Codex.
 
 ## 176 task kinds, two agents
 

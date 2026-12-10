@@ -54,20 +54,20 @@ Other phone tools get at your apps by taking the screen you look at. pua-android
 
 ## Measured
 
-Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), each done by Claude Code with the tool's MCP server attached. Same phone, same prompts.
+Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), done by Claude Code through each of seven tools that let an agent drive an Android phone over MCP. Same phone, same prompts, one night in December 2026. Every tool finished every task.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/benchmark-dark.svg">
-    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks. Wall time: pua-android 73 to 80 seconds, mobile-mcp 230, agent-device 224. Model calls: 24 to 26, 58, 83. Input tokens: 0.21 to 0.23 million, 1.82 million, 5.07 million. Runs that took over the owner's screen: 0 of 18, 6 of 6, 6 of 6.">
+    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks with Claude Code. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner\'s screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
   </picture>
 </p>
 
-About a third of the time, and an eighth or less of the input tokens. It was also the only one that left the owner's screen alone, which is no surprise: the other two work on the screen you look at, by design.
+Under a third of the time of the next fastest, and the fewest model calls and input tokens. It was also the only one that left the owner's screen alone, which is no surprise: the others work on the screen you look at, by design.
 
 | Also measured | What came out |
 | --- | --- |
-| **A second agent** | The same six tasks through Codex: 125 to 133 s against 310 s for mobile-mcp, and 30 to 34 model calls against 69. |
+| **A second agent** | The same seven tools through Codex: 123 s for pua-android, against 247 s for the next fastest and up to 775 s. |
 | **176 kinds of task** | Settings, web forms, long pages, maps, drags, shopping that must not buy. Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop. |
 | **What a fix is worth** | Every slow run is read and the tool is fixed, not the prompt. A page that grows as it is scrolled went from 127 s and 24 model calls to 23 s and 4. |
 

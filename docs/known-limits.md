@@ -5,7 +5,7 @@ Tested on one phone so far: a Galaxy S25 with One UI 9 and Android 17. Reports f
 ## Apps and other tools
 
 - Some banking and payment apps refuse to start while USB or wireless debugging is on. This applies to every adb-based tool, and `doctor` lists the ones it knows about.
-- Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium). `doctor` finds them.
+- Only one tool can use UI automation on a phone at a time. Stop other phone tools first (`uiautomator`, mobile-mcp, agent-device, Appium, Maestro). `doctor` finds them.
 - What the agent searches for goes into your own app histories.
 
 ## A locked phone
