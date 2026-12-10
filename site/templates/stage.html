@@ -1,13 +1,5 @@
 {{define "stage"}}
 <figure class="stage">
-  <div class="ask-box" aria-hidden="true">
-    <span class="ask-who">You, to your agent</span>
-    <div class="asks">
-      <p class="ask" style="--d:0s">Find a ramen place near Seoul Station.</p>
-      <p class="ask" style="--d:-12s">Put dinner there on my calendar, tonight at 7.</p>
-      <p class="ask" style="--d:-6s">Add 계란 and 대파 to my shopping list.</p>
-    </div>
-  </div>
   <div class="phones" aria-hidden="true">
     <div class="phone-col">
       <span class="phone-label">Your screen</span>
@@ -29,7 +21,7 @@
       </div>
     </div>
     <div class="phone-col">
-      <span class="phone-label">The agent's screen, hidden</span>
+      <span class="phone-label">The agent's, hidden</span>
       <div class="ph ph-agent">
         <div class="scene" style="--d:0s">
           <div class="pill"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="typed">ramen near Seoul Station</span></div>
@@ -55,14 +47,6 @@
       </div>
     </div>
   </div>
-  <div class="calls" aria-hidden="true">
-    <p class="call c1" style="--d:0s"><b>open</b> maps, "ramen near Seoul Station"</p>
-    <p class="call c2" style="--d:0s"><b>observe</b> 12 places, the nearest 350 m away</p>
-    <p class="call c1" style="--d:-12s"><b>open</b> event:?title=Dinner&amp;start=19:00</p>
-    <p class="call c2" style="--d:-12s"><b>act</b> tap "Save"</p>
-    <p class="call c1" style="--d:-6s"><b>open</b> Keep</p>
-    <p class="call c2" style="--d:-6s"><b>batch</b> type "계란", enter, type "대파"</p>
-  </div>
-  <figcaption><b>fig. 2</b> An illustration of three requests, with the tool calls the agent makes. Your screen keeps playing the whole time. There is also <a href="demo.gif">a recording of a real run</a>.</figcaption>
+  <figcaption>Fig. 1. Your screen, and the agent's, which you never see. A drawing, not a recording: <a href="demo.gif">here is a real run</a>.</figcaption>
 </figure>
 {{end}}

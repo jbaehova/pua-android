@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -65,6 +66,111 @@ type page struct {
 	Next      *doc
 	Docs      []*doc
 	IsLanding bool
+	Parts     []part
+	Lines     string // lines of code in the binary and the phone-side server, tests not counted
+	News      []release
+	Releases  int
+	Released  string // the day of the release the page names
+	Modified  string // the day the site was built
+}
+
+// release is one entry of CHANGELOG.md, as the news on the landing page shows it.
+type release struct{ Version, Date, Text string }
+
+var (
+	releaseRe = regexp.MustCompile(`^## (v[0-9.]+) \((\d{4}-\d{2}-\d{2})\)$`)
+	mdMarkRe  = regexp.MustCompile("[`*]")
+)
+
+// releases reads the entries of the changelog, newest first. An entry's text is its opening paragraph, or its
+// first item when it has none.
+func releases(root string) ([]release, error) {
+	src, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
+	if err != nil {
+		return nil, err
+	}
+	var out []release
+	for _, line := range strings.Split(string(src), "\n") {
+		line = strings.TrimSpace(line)
+		if m := releaseRe.FindStringSubmatch(line); m != nil {
+			out = append(out, release{Version: m[1], Date: m[2]})
+			continue
+		}
+		if len(out) == 0 || out[len(out)-1].Text != "" || line == "" || strings.HasPrefix(line, "**") {
+			continue
+		}
+		out[len(out)-1].Text = mdMarkRe.ReplaceAllString(strings.TrimPrefix(line, "- "), "")
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("CHANGELOG.md has no releases")
+	}
+	return out, nil
+}
+
+// part is one piece of the code that the landing page names, with its length counted from the files.
+type part struct {
+	Name, What string
+	Files      []string // paths from the repository root
+	Lines      int
+}
+
+// The parts the landing page lists. A file that is missing fails the build, so the list cannot name what is gone.
+var parts = []part{
+	{Name: "Displays", What: "A display of its own, hidden and muted", Files: []string{"server/src/dev/pua/server/Displays.java"}},
+	{Name: "Automation", What: "Reads every display, with refs that stay on their elements", Files: []string{"server/src/dev/pua/server/Automation.java"}},
+	{Name: "Events", What: "Knows when a screen is ready", Files: []string{"server/src/dev/pua/server/Events.java"}},
+	{Name: "Input", What: "Touches and keys, into one display", Files: []string{"server/src/dev/pua/server/Input.java"}},
+	{Name: "Scroller", What: "Scrolls, then checks that something moved", Files: []string{"server/src/dev/pua/server/Scroller.java"}},
+	{Name: "TextEntry", What: "Text in any language, with your keyboard left alone", Files: []string{"server/src/dev/pua/server/TextEntry.java"}},
+	{Name: "Guard", What: "Your limits, kept on the phone", Files: []string{"server/src/dev/pua/server/Guard.java", "server/src/dev/pua/server/Policy.java"}},
+	{Name: "screen", What: "Turns a screen into text, and says only what changed", Files: []string{"internal/screen/screen.go"}},
+}
+
+// countLines counts the lines of the named files.
+func countLines(root string, files ...string) (int, error) {
+	n := 0
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			return 0, err
+		}
+		n += bytes.Count(b, []byte("\n"))
+	}
+	return n, nil
+}
+
+// sourceFiles lists the Go and Java files that end up in the binary: no tests, and not this website.
+func sourceFiles(root string) ([]string, error) {
+	var out []string
+	for _, dir := range []string{"cmd", "internal", "server/src"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			if strings.HasSuffix(path, "_test.go") || !(strings.HasSuffix(path, ".go") || strings.HasSuffix(path, ".java")) {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			out = append(out, rel)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// thousands writes 9803 as "9,803".
+func thousands(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 var (
@@ -135,6 +241,7 @@ func build(root, out, version string) error {
 	}
 
 	funcs := template.FuncMap{
+		"thousands": thousands,
 		// seq counts from 0 to n-1, for the grids of dots.
 		"seq": func(n int) []int {
 			out := make([]int, n)
@@ -156,13 +263,28 @@ func build(root, out, version string) error {
 	if err != nil {
 		return err
 	}
+	news, err := releases(root)
+	if err != nil {
+		return err
+	}
+	if version == "" {
+		version = news[0].Version
+	}
+	released := ""
+	for _, r := range news {
+		if r.Version == version {
+			released = r.Date
+		}
+	}
 	base := page{
-		Version: version,
-		Repo:    repoURL,
-		Mark:    template.HTML(mark),
-		Head:    template.HTML(inlineHead(string(head))),
-		Nav:     nav,
-		Docs:    docs,
+		Released: released,
+		Modified: time.Now().UTC().Format("2006-01-02"),
+		Version:  version,
+		Repo:     repoURL,
+		Mark:     template.HTML(mark),
+		Head:     template.HTML(inlineHead(string(head))),
+		Nav:      nav,
+		Docs:     docs,
 	}
 
 	if err := os.RemoveAll(out); err != nil {
@@ -182,6 +304,23 @@ func build(root, out, version string) error {
 
 	landing := base
 	landing.IsLanding = true
+	for _, p := range parts {
+		if p.Lines, err = countLines(root, p.Files...); err != nil {
+			return err
+		}
+		landing.Parts = append(landing.Parts, p)
+	}
+	all, err := sourceFiles(root)
+	if err != nil {
+		return err
+	}
+	total, err := countLines(root, all...)
+	if err != nil {
+		return err
+	}
+	landing.Lines = thousands(total)
+	landing.News = news[:min(5, len(news))]
+	landing.Releases = len(news)
 	landing.Title = "pua-android: Phone Use Agent for Android"
 	landing.Summary = "Your coding agent uses the apps on your own Android phone, on a screen you do not see, while you keep using the phone."
 	if err := render("index.html", "landing.html", landing); err != nil {

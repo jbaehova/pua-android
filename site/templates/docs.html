@@ -2,25 +2,27 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="docs">
+<div id="w">
 {{template "topbar" .}}
-<div class="wrap doc-grid">
-  <details class="menu">
-    <summary>Docs menu</summary>
-    {{template "sidenav" .}}
-  </details>
-  <aside class="side">{{template "sidenav" .}}</aside>
-  <main class="prose">
-    <h1>Docs</h1>
-    <p>{{.Summary}}</p>
-    {{range .Nav}}
-    <h2>{{.Name}}</h2>
-    <ul class="toc">
-      {{range .Docs}}<li><a href="{{.Slug}}/">{{.Title}}</a><span>{{.Summary}}</span></li>
-      {{end}}
-    </ul>
+<div id="c">
+<details class="menu">
+  <summary>Documentation</summary>
+  {{template "sidenav" .}}
+</details>
+<div id="s"><div class="box"><h3>Documentation</h3><div class="box-in">{{template "sidenav" .}}</div></div></div>
+<div id="m" class="prose">
+  <h1>Documentation</h1>
+  <p>{{.Summary}}</p>
+  {{range .Nav}}
+  <h2>{{.Name}}</h2>
+  <ul class="toc">
+    {{range .Docs}}<li><a href="{{.Slug}}/">{{.Title}}</a><span>{{.Summary}}</span></li>
     {{end}}
-  </main>
+  </ul>
+  {{end}}
+</div>
 </div>
 {{template "footer" .}}
+</div>
 </body>
 </html>
