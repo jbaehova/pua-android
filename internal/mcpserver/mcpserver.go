@@ -72,7 +72,7 @@ type phoneSession interface {
 	Wait(text string, gone bool, timeoutMs int, display string) (session.Result, error)
 	Apps() (session.Result, error)
 	Handoff() (session.Result, error)
-	Stop() bool
+	Leave()
 }
 
 // handler owns the one session of this server. The session is not safe for concurrent use, so every tool call
@@ -150,12 +150,13 @@ func (h *handler) run(fn func(phoneSession) (session.Result, error)) *mcp.CallTo
 	return toContent(r)
 }
 
-// stop releases the agent screen and stops the phone-side server, when a session was opened.
+// stop ends this client's session when one was opened. The agent screen is released and the phone-side server
+// stopped unless another client still uses them.
 func (h *handler) stop() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.sess != nil {
-		h.sess.Stop()
+		h.sess.Leave()
 		h.sess, h.close = nil, nil
 	}
 }

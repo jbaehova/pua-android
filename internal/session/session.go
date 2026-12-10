@@ -738,6 +738,19 @@ func (s *Session) Stop() bool {
 	return s.Phone.WaitForCleanup(5 * time.Second)
 }
 
+// Leave ends this session's use of the phone. The phone-side server stops only when no other session is
+// connected to it: an agent that finishes does not take the agent screen away from another that is still working.
+func (s *Session) Leave() {
+	var r struct {
+		OK bool `json:"ok"`
+	}
+	err := s.Phone.CallInto("shutdown", map[string]any{"ifAlone": true}, 5*time.Second, &r)
+	s.Phone.Close()
+	if err == nil && r.OK {
+		s.Phone.WaitForCleanup(5 * time.Second)
+	}
+}
+
 // quote renders text the way JSON does, without escaping HTML characters.
 func quote(text string) string {
 	var b strings.Builder

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/jbaehova/pua-android/internal/store"
 )
@@ -86,7 +87,10 @@ type configFile struct {
 	// BlockApps adds packages to the block list.
 	BlockApps   []string `json:"blockApps"`
 	AllowSendIn []string `json:"allowSendIn"`
-	AllowRisky  bool     `json:"allowRisky"`
+	// MessagingApps adds packages where Send and Enter are checked against AllowSendIn: a messenger the built-in
+	// list does not know.
+	MessagingApps []string `json:"messagingApps"`
+	AllowRisky    bool     `json:"allowRisky"`
 }
 
 // ConfigPath is $PUA_ANDROID_CONFIG, else config.json in store.ConfigDir().
@@ -97,7 +101,7 @@ func ConfigPath() string {
 	return filepath.Join(store.ConfigDir(), "config.json")
 }
 
-// Load reads the config file (keys allowApps, blockApps, allowSendIn, allowRisky) over the built-in defaults.
+// Load reads the config file (keys allowApps, blockApps, allowSendIn, messagingApps, allowRisky) over the built-in defaults.
 // A missing file gives the defaults. A file that cannot be read or parsed also gives the defaults here; use Read
 // to tell the owner about it, since their own blocks would otherwise be dropped without a word.
 func Load() Policy {
@@ -144,9 +148,15 @@ func build(cfg configFile) Policy {
 	if sendIn == nil {
 		sendIn = []string{}
 	}
+	chatApps := append([]string(nil), messaging...)
+	for _, p := range cfg.MessagingApps {
+		if p != "" && !slices.Contains(chatApps, p) {
+			chatApps = append(chatApps, p)
+		}
+	}
 	return Policy{
 		BlockedPackages:   blocked,
-		MessagingPackages: append([]string(nil), messaging...),
+		MessagingPackages: chatApps,
 		AllowSendIn:       sendIn,
 		AllowRisky:        cfg.AllowRisky,
 	}

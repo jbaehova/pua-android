@@ -217,6 +217,12 @@ final class Rpc {
                         .put("stepQuietMs", STEP_QUIET_MS).put("stepFirstEventMs", STEP_FIRST_EVENT_MS);
             }
             case "shutdown": {
+                // An agent's session that ends leaves the server to the others that still use it: two agents
+                // can share one phone, and the first to finish must not take the screen from under the second.
+                // The owner's stop command does not ask, and ends it for everyone.
+                if (p.optBoolean("ifAlone", false) && server.clients() > 1) {
+                    return new JSONObject().put("ok", false).put("others", server.clients() - 1);
+                }
                 Thread t = new Thread(() -> {
                     try {
                         Thread.sleep(100);

@@ -15,7 +15,7 @@ The limits are enforced by the phone-side server on every tap, text entry and ap
 
 - **Banking, payment, wallet, password and authenticator apps are blocked.** The agent cannot open them, and their screens show no content.
 - **Payment, order, booking and transfer buttons need you.** Buying, booking a ticket or a room, calling a taxi: the agent is told to ask you. This also holds for taps by coordinates.
-- **Messages go only to chats you allow.** Send buttons and Enter in messaging apps work only in chats you list.
+- **Messages go only to chats you allow.** Send buttons and Enter in messaging apps work only in chats you list. The chat is told by the name in its title row, so list a name no other chat of yours has. This covers the chat apps pua-android knows and the ones you add: mail apps and chats on web pages are not covered.
 - **Password fields refuse text**, and one-time codes are masked when the screen is read.
 
 ## The config file
@@ -25,6 +25,7 @@ The limits are read from a config file on the computer: `~/.config/pua-android/c
 ```json
 {
   "allowSendIn": ["My Chatroom"],
+  "messagingApps": ["com.example.chat"],
   "allowApps": [],
   "blockApps": ["com.example.app"],
   "allowRisky": false
@@ -34,6 +35,7 @@ The limits are read from a config file on the computer: `~/.config/pua-android/c
 | Key | Meaning |
 | --- | --- |
 | `allowSendIn` | Chat titles where the agent may send messages. Empty by default, so it can send nowhere |
+| `messagingApps` | More packages to treat as messaging apps, where Send and Enter need an allowed chat |
 | `allowApps` | Packages to take off the built-in blocked list |
 | `blockApps` | More packages to block |
 | `allowRisky` | `true` lets the agent tap payment, order and transfer buttons. Leave it `false` unless you mean it |

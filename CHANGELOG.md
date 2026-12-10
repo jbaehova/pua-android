@@ -3,6 +3,18 @@
 What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
 [commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
 
+## v0.1.32 (2026-12-10)
+
+**New**
+
+- `messagingApps` in the config file names more apps where Send and Enter work only in a chat you allowed: a messenger the built-in list does not know.
+- Two agents can share one phone. A session that ends used to stop the phone side under the other one, which then started over with new refs. Now it leaves the phone side running while another session uses it. `pua-android stop` still ends it for everyone.
+
+**Fixed**
+
+- The check on Send took any text near the top of a chat for the chat's name, so a pinned notice or a banner that said an allowed chat's name unlocked sending in another chat. Only the title row counts now: the back button, the name and the buttons beside it.
+- The phone side ends after a minute with nobody connected. On a sleeping phone that minute was counted only while the phone was awake, so it could stay much longer.
+
 ## v0.1.31 (2026-12-09)
 
 The first release measured with a second agent. All 176 tasks were run through Codex, and Codex reviewed the code.

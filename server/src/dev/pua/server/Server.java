@@ -19,7 +19,8 @@ final class Server {
     private final long idleMs;
     private final AtomicInteger clients = new AtomicInteger();
     private final Object lock = new Object();
-    private volatile long lastActivity = SystemClock.uptimeMillis();
+    // Counted on the clock that keeps running while the phone sleeps: an idle server must not outlive its minute.
+    private volatile long lastActivity = SystemClock.elapsedRealtime();
     private volatile boolean shutDown;
 
     private Automation automation;
@@ -68,13 +69,18 @@ final class Server {
         Thread t = new Thread(() -> {
             while (!shutDown) {
                 SystemClock.sleep(1000);
-                if (clients.get() == 0 && SystemClock.uptimeMillis() - lastActivity > idleMs) {
+                if (clients.get() == 0 && SystemClock.elapsedRealtime() - lastActivity > idleMs) {
                     exit("idle for " + idleMs + " ms");
                 }
             }
         }, "pua-watchdog");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** How many connections are open now, the caller's own included. */
+    int clients() {
+        return clients.get();
     }
 
     /** Releases everything and ends the process. Safe to call from any thread. */
@@ -105,7 +111,7 @@ final class Server {
 
     private void serve(LocalSocket socket) {
         clients.incrementAndGet();
-        lastActivity = SystemClock.uptimeMillis();
+        lastActivity = SystemClock.elapsedRealtime();
         try (LocalSocket s = socket) {
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             OutputStream out = s.getOutputStream();
@@ -151,13 +157,13 @@ final class Server {
                 response.put("ms", SystemClock.uptimeMillis() - t0);
                 out.write((response.toString() + "\n").getBytes(StandardCharsets.UTF_8));
                 out.flush();
-                lastActivity = SystemClock.uptimeMillis();
+                lastActivity = SystemClock.elapsedRealtime();
             }
         } catch (Throwable e) {
             System.out.println("client error: " + e);
         } finally {
             clients.decrementAndGet();
-            lastActivity = SystemClock.uptimeMillis();
+            lastActivity = SystemClock.elapsedRealtime();
         }
     }
 }

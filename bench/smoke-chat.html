@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room One</title>
+<style>body{font:16px sans-serif;margin:0}header{padding:6px 12px;background:#eee}.notice{padding:4px 12px;background:#ffd}main{padding:12px}button{font-size:18px;padding:10px 18px}</style>
+<!-- A page that looks like a chat: a title row with the chat's name, a pinned notice under it that says another
+     chat's name, and a Send button. smoke.sh has the browser checked as a messaging app, and looks at which of
+     the two names counts. -->
+<header><button aria-label="Back">&lt;</button> <b>Room One</b> <button aria-label="Menu">=</button></header>
+<div class="notice">Smoke Chat</div>
+<main>
+<p id="log">sent 0</p>
+<input id="msg" aria-label="Message" value="hello">
+<button onclick="n=(window.n||0)+1;document.getElementById('log').textContent='sent '+n">Send</button>
+</main>
+</html>

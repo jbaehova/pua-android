@@ -40,6 +40,13 @@ fi
 owner_before=$(focus)
 media_before=$(media)
 
+# Two agents on one phone: the one that finishes first leaves the server and the agent screen to the other.
+if [[ -d "$ROOT/bench/node_modules/@modelcontextprotocol" ]] && command -v node > /dev/null; then
+  check "an agent that ends does not stop the server under another" "$(node "$ROOT/bench/two-clients.mjs" 2>&1)" '^kept$'
+else
+  echo "skip  two agents on one phone (run npm install in bench/ for the MCP client)"
+fi
+
 # Calculator: several steps in one call, tapped by label.
 p open Calculator > /dev/null
 out=$(p batch '[{"do":"tap","label":"C"},{"do":"tap","label":"2"},{"do":"tap","label":"+"},{"do":"tap","label":"3"},{"do":"tap","label":"="}]')
@@ -256,6 +263,21 @@ if command -v python3 > /dev/null; then
   p open "http://localhost:$port/smoke-desktop.html" > /dev/null
   desk=$(p batch '[{"do":"tap","label":"Button 1"},{"do":"tap","label":"Button 2"},{"do":"tap","label":"Button 3"},{"do":"tap","label":"Button 4"},{"do":"tap","label":"Button 5"}]')
   check "five quick taps on a desktop page all arrive" "$(sed 's/(was.*//' <<< "$desk" | grep -oE 'hit [1-5]' | sort -u | wc -l | tr -d ' ')" '^5$'
+  # A page that looks like a chat, with the browser checked as a messaging app for these calls. Its title row
+  # says "Room One" and a notice under it says "Smoke Chat": only the title row tells which chat this is.
+  limits=$(mktemp)
+  chat=$(p open "http://localhost:$port/smoke-chat.html?t=$(date +%s)")  # never a cached copy
+  echo '{"messagingApps":["com.android.chrome"],"allowSendIn":["Smoke Chat"]}' > "$limits"
+  check "a chat name in a notice under the title does not unlock Send" "$(PUA_ANDROID_CONFIG=$limits p tap Send)" 'only allowed in chats the owner listed'
+  check "nor Enter" "$(PUA_ANDROID_CONFIG=$limits p key enter)" 'only allowed in chats the owner listed'
+  # With the browser's own bar at the top, that bar is the window's first row and no page can name the chat.
+  if [[ $(grep -n '#toolbar' <<< "$chat" | cut -d: -f1) -gt $(grep -n 'Room One' <<< "$chat" | head -1 | cut -d: -f1) ]]; then
+    echo '{"messagingApps":["com.android.chrome"],"allowSendIn":["Room One"]}' > "$limits"
+    check "the name in the title row does" "$(PUA_ANDROID_CONFIG=$limits p tap Send)" 'sent 1'
+  else
+    echo "skip  Send in an allowed chat (the browser's bar is at the top of its window)"
+  fi
+  rm -f "$limits"
   kill "$web_pid" 2> /dev/null; wait "$web_pid" 2> /dev/null; adb reverse --remove "tcp:$port" > /dev/null 2>&1; trap - EXIT
 else
   echo "skip  the page of our own (python3 is needed to serve it)"
