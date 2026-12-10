@@ -7,6 +7,8 @@ cd "$(dirname "$0")"
 tool=$1; shift
 # A Mac that goes to sleep mid-run freezes the agent and the tools, and the task reads as taking minutes.
 command -v caffeinate > /dev/null && caffeinate -i -w $$ &
+# A helper left by another tool would keep this one from reading the screen.
+./free-automation.sh
 for t in "$@"; do
   # A phone that has locked or gone to sleep takes no touches, and every further task would light its lock
   # screen for nothing: stop here and leave it alone.
@@ -21,6 +23,11 @@ for t in "$@"; do
   node run.mjs "$tool" "$t" ${RUN_ARGS:-} > /dev/null 2>&1
   tail -1 results/runs.jsonl | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); print({k: d[k] for k in ['task','exitCode','wallMs','turns','modelCalls','toolCalls','toolResultTextChars','toolResultImages','toolErrors','costUsd','nightModes','answer']})"
   if [[ $t == T5-calendar ]]; then ./calendar-check.sh 1324 --delete; fi
+  # A tool on the owner's screen starts the real timer aloud: if the agent did not cancel it, it must not ring.
+  if [[ $t == T2-timer && $tool != pua-android ]] && ! ./timer-check.sh; then
+    echo "stopped after $t: the timer could not be checked, so nothing more is started" >&2
+    break
+  fi
   [[ $tool != pua-android ]] && adb shell input keyevent KEYCODE_HOME
   sleep 2
 done

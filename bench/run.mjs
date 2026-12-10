@@ -83,7 +83,8 @@ if (agent === "codex") {
   writeFileSync(
     join(codexHome, "config.toml"),
     `[mcp_servers.phone]\ncommand = ${toml(command)}\nargs = ${toml(server.args ?? [])}\n` +
-      (server.env ? `env = { ${Object.entries(server.env).map(([k, v]) => `${k} = ${toml(v)}`).join(", ")} }\n` : "") +
+      // A value such as "${ANDROID_HOME}" is taken from this process, the way Claude Code reads the same file.
+      (server.env ? `env = { ${Object.entries(server.env).map(([k, v]) => `${k} = ${toml(v.replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? ""))}`).join(", ")} }\n` : "") +
       `default_tools_approval_mode = "approve"\n`,
   );
   const work = join(codexHome, "work");

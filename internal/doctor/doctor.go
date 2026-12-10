@@ -35,7 +35,9 @@ var automationHolders = []holder{
 	{regexp.MustCompile(`com\.mobilenext\.mobilecli\.DeviceServer`), "mobile-mcp (mobilecli server)", "adb shell pkill -f com.mobilenext.mobilecli.DeviceServer"},
 	{regexp.MustCompile(`agentdevice\.snapshothelper`), "agent-device (snapshot helper)", "adb shell am force-stop com.callstack.agentdevice.snapshothelper"},
 	{regexp.MustCompile(`uiautomator`), "uiautomator", "adb shell pkill -f uiautomator"},
-	{regexp.MustCompile(`io\.appium`), "Appium", "stop the Appium session"},
+	// Appium's settings app stays in the background without holding anything: only its driver counts.
+	{regexp.MustCompile(`io\.appium\.uiautomator2`), "Appium (UiAutomator2 driver)", "adb shell am force-stop io.appium.uiautomator2.server"},
+	{regexp.MustCompile(`dev\.mobile\.maestro`), "Maestro (driver app)", "adb shell am force-stop dev.mobile.maestro"},
 }
 
 // refuseDebugging lists apps that refuse to start while USB or wireless debugging is on (seen on a Galaxy S25,

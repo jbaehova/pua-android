@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "uvx", "args": ["android-pilot==0.2.0a3"] } } }

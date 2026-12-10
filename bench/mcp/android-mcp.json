@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "uvx", "args": ["--python", "3.13", "android-mcp==0.3.0"] } } }
