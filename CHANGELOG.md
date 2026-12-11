@@ -3,9 +3,21 @@
 What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
 [commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
 
-## Unreleased
+## v0.1.33 (2026-12-12)
 
-- Web addresses that Chrome handles on the agent screen open in a Custom Tab to preserve the owner's window. The screen header includes the page title when Chrome shows it. For tasks that use multiple tabs, the bookmarks list or Incognito, the agent can open Chrome by name.
+The first release with an outside contribution: #3 by @spark142857142857, found and tested on a Galaxy S26+ and checked on the S25.
+
+**Fixed**
+
+- Opening a web address took the owner's own browser window. Chrome or Samsung Internet moved from the owner's screen to the agent screen, and after the session it was gone from the owner's recent apps. Now Chrome opens the agent's pages in a Custom Tab and Samsung Internet in a window of its own, and the owner's window stays where it was. A Custom Tab has no tabs, bookmarks list or Incognito: for those the agent opens Chrome by name, and its "Open in Chrome browser" menu item, which would bring the owner's window over, is refused.
+- An app's sound setting is put back to what it was before the session, not switched on. The end of a session used to switch sound on for every app that had it off, including settings the owner had chosen. `doctor` lists the apps whose sound is off, as information.
+
+**New**
+
+- `open`, `act`, `batch`, `press` and `gesture` take `screenshot: true` and answer with an image of the result in the same call, for maps and other drawn screens.
+- `open` lists every settings page it can open.
+- The Play Store opens by name ("play store", "플레이스토어"), and `market://search?q=` opens it at a search. Its Korean chart labels are explained to the agent.
+- A batch step can scroll the screen without naming an element.
 
 ## v0.1.32 (2026-12-10)
 
