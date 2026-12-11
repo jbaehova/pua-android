@@ -72,7 +72,49 @@ The Windows development build based on v0.1.32 used a separate full browser wind
 | Open the package, then a URL in the same session | URL stayed in the agent task. Owner retained the selected tab through stop. | Same result. |
 | Start behind Clock and return after stop | Clock stayed in front. Original browser task, selected tab and two-tab group verified. | Same result, including both test tabs in the original named group. |
 
-The default browser and the monitored audio and screen settings were restored after testing. To repeat the task-ID regression check, foreground the selected default browser on a connected test phone and run `bash bench/smoke-browser.sh path/to/pua-android` with the newly built CLI. Run it for each default browser.
+The default browser and the monitored audio and screen settings were restored after testing. To repeat the Chrome regression check with the newly built CLI, foreground a unique synthetic page in Chrome and run `bash bench/smoke-browser.sh path/to/pua-android <exact-owner-page-url>`. The script checks that page's visibility and the owner and agent tasks. For the Samsung Internet task check, foreground Samsung Internet as the default browser and omit the URL argument.
+
+### Chrome live retest on the same development build
+
+During a subsequent hands-on run, the tester saw the Google result on the phone. The owner's Android task ID stayed the same. Before cleanup, Chrome reported the exact test search page as visible and focused, and the original blue test page as hidden and unfocused. A scroll event had arrived from the blue page earlier in the run. A single scroll event and an unchanged Android task ID are insufficient to establish that the same tab stayed selected throughout. The Chrome fix remains incomplete. A regression check must verify the selected owner page while the agent is reading the result and again after stop, before any tab is activated or closed.
+
+### Chrome Custom Tab development build
+
+On the same Galaxy S26+, agent HTTP(S) links handled by Chrome opened in a Custom Tab on the agent display. In a fresh automated run, a separate PUA observation contained the unique Google search term. The synthetic blue owner page reported visibility during search and after shutdown, and received a scroll on the physical display during search.
+
+In the hands-on repeat, the tester saw the blue page throughout and scrolled it directly. The agent again read the search term in a Custom Tab. The page also reported a hidden event during the search phase, so the continuous-visibility assertion failed. This run ended in cleanup before the interactive post-stop check. The cause of the event is unresolved. The session stopped and the monitored audio settings matched their baseline in both runs. This change targets Chrome URL launches. Samsung Internet still uses its previous full-window launch path.
+
+The follow-up Chrome smoke test passed both a direct URL launch and a package launch followed by a URL. The original synthetic page reported `visible` at each check, including after both shutdowns. These checks sampled the exact page through DevTools without activating it.
+
+### Hands-on repeat with both default browsers
+
+The tester ran both scenarios with each browser selected as the default on the same Galaxy S26+. Each search started in a fresh PUA session. In all four cases a separate agent observation contained the unique Google search term and Android placed the browser activity on the agent display.
+
+| What the tester did | Chrome | Samsung Internet |
+| --- | --- | --- |
+| Scrolled the original browser tab while PUA searched | The blue fixture received the scroll. All 11 visibility samples during the interactive search phase were visible. | The green fixture received the scroll. All 9 samples during that phase were visible. |
+| Used Clock while PUA searched, then returned from recent apps after shutdown | Clock stayed in front during search and shutdown. The tester returned to the same blue tab and scrolled it. | Clock stayed in front during search and shutdown. The tester returned to the same green tab and scrolled it. |
+
+The foreground browser task also remained in place immediately after shutdown. Neither fixture recorded a scroll in the interval between that shutdown and switching to Clock. This round checked the selected synthetic tab. It did not inventory private tabs or test tab-group membership. The default browser, monitored audio modes and USB screen-on setting matched their baselines after the runs. PUA had stopped.
+
+Both browsers passed the scripted direct-URL and package-then-URL checks. The Go tests passed across nine packages and `go vet` passed. The general device smoke suite recorded 42 passes, 17 failures and 4 skips on the Korean-language phone. The suite uses English system-app labels and expected text. Its failures included Calculator, Settings and Clock checks, plus Chrome's menu scrolling and End-key checks. The latter two remain unresolved. Wiki link navigation, ordinary web scrolling and Korean text entry in the test web form passed.
+
+### Tab-group checks and paired task benchmarks
+
+On the same phone, the group fixtures contained two uniquely labeled pages per browser. The group was inspected in the browser UI before a search, after PUA stopped with the browser in front, and again after a fresh search behind Clock and a return to the browser. Both pages remained together at both endpoints in Chrome. Samsung Internet showed the original group name and exactly its original two page titles at both endpoints. A separate foreground run kept the group list open while PUA read its Google search. On the physical display, the rendered labels of both member tabs matched their pre-search references in each browser, as did the group name in Samsung Internet. Only the synthetic group labels were compared, in memory.
+
+The paired benchmark used the released Windows v0.1.32 executable and the local development build on the same Galaxy S26+, with Chrome as the default, Clock on the physical display and GPT-6.2 Sol at high effort. Each build ran the same three repository tasks twice, with build order reversed on the second repetition. Each run had a fresh agent session. A second client kept the phone service alive in both arms for owner-task recovery before shutdown. The harness wall time excludes that setup and cleanup. Success was scored against the task check, using the final response and recorded tool or screen evidence.
+
+| Repository task | Success, release → fix | Mean wall time, release → fix | Mean model calls, release → fix | Mean phone tool calls, release → fix |
+| --- | --- | --- | --- | --- |
+| T21 · Read the Seoul population on Wikipedia | 2/2 → 2/2 | 38.3 → 31.3 s | 11 → 8.5 | 11 → 9 |
+| T29 · Find Busan with Wikipedia's search box | 2/2 → 2/2 | 58.4 → 64.2 s | 15.5 → 18 | 16.5 → 17.5 |
+| T137 · Follow a link into a new tab, close it and return | 2/2 → 2/2 | 51.3 → 30.1 s | 11 → 8 | 9.5 → 6.5 |
+| **Totals for six runs per build** | **6/6 → 6/6** | **296.0 → 251.3 s** | **75 → 69** | **74 → 66** |
+
+T21 and T29 opened the Chrome package in all eight runs. In T137, both release runs and the first development run issued a direct URL open. The first release run then opened the Chrome package as well. The second development run used the package path. T137 showed the largest mean improvement, while T29 took longer and used more calls on the development build. Two repetitions and differing model actions limit attribution of these differences to the code change.
+
+A separate T21 variant required the first phone call to open the Seoul article URL directly. It used the same scoring and crossed build order. Both builds succeeded twice. Mean wall time fell from 31.8 s to 10.7 s (66.4%), model calls from 8.5 to 3, and phone tool calls from 7 to 1. The first open returned the reported population in both development runs and neither release run. In both release runs the harness found a pre-existing Chrome task on the agent display and moved it back before teardown. Neither development run needed that recovery. These four diagnostic runs are separate from the six-per-build totals above.
 
 ## Launch and shutdown investigation
 

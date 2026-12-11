@@ -516,8 +516,7 @@ final class Displays {
             cmd.add("android.intent.action.VIEW");
             cmd.add("-d");
             cmd.add(target);
-            // Browsers open every link from another app in a new tab, and leave it there. With an application id
-            // they reuse the tab they opened for that app before, so an agent's links take up one tab in all.
+            // Browsers that open VIEW links in regular tabs can use this ID to reuse the caller's tab.
             cmd.add("--es");
             cmd.add("com.android.browser.application_id");
             cmd.add("dev.pua.android");
@@ -571,9 +570,20 @@ final class Displays {
             // The VIEW dispatcher in both browsers can move an existing owner task, even with MULTIPLE_TASK.
             browserStack = exec("am", "stack", "list");
             for (int[] t : rootTasks(browserStack)) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
-            if (component == null) component = targets.resolve(pkg);
-            component = browserWindow(cmd, pkg, component, display, browserStack);
-            result.put("component", component);
+            if (browserLink && "com.android.chrome".equals(pkg)) {
+                // A second tabbed activity can still select the URL in the owner's Chrome window.
+                // A Custom Tab renders the agent's URL outside the regular tab model.
+                cmd.add("-p");
+                cmd.add(pkg);
+                cmd.add("--esn");
+                cmd.add("android.support.customtabs.extra.SESSION");
+                cmd.add("-f");
+                cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+            } else {
+                if (component == null) component = targets.resolve(pkg);
+                component = browserWindow(cmd, pkg, component, display, browserStack);
+                result.put("component", component);
+            }
         } else if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
             for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
             cmd.add("-f");
