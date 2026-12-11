@@ -212,17 +212,31 @@ p scroll down > /dev/null; p scroll down > /dev/null; p scroll up > /dev/null
 check "scrolling leaves the time pickers alone" "$(p observe | grep -oE 'input "[0-9]+, (Hour|Minute)"' | tr '\n' ' ')" "^${time_before}\$"
 p tap Cancel > /dev/null
 
+# Use the regular browser for this page. Opening an HTTPS URL directly opens a Custom Tab
+# whose shorter menu cannot exercise scrolling a menu over a scrollable page.
+chrome=$(p open com.android.chrome)
+address=$(ref 'input .*([Ss]earch|URL)' <<< "$chrome")
+menu_before=; menu_after=; scrolled=
+if [[ -n "$address" ]] && p tap "$address" > /dev/null &&
+   address=$(p observe | ref 'input .*focused') &&
+   p set-text "$address" 'https://en.wikipedia.org/wiki/Seoul#pua-menu-scroll' > /dev/null &&
+   p key enter > /dev/null &&
+   page=$(p wait 'Seoul - Wikipedia' --timeout 8000) && [[ "$page" == '"Seoul - Wikipedia" appeared '* ]] &&
+   p tap 'Customize and control Google Chrome' > /dev/null; then
+  menu_before=$(p observe)
+  scrolled=$(p scroll down)
+  menu_after=$(p observe)
+  p key back > /dev/null
+fi
+check "a screen scroll moves the menu on top, not the page behind it" \
+  "$(grep -c 'group "New tab"' <<< "$menu_before") $(grep -c '^Did scroll' <<< "$scrolled") $(grep -c 'app_menu_list' <<< "$menu_after") $(grep -c 'group "New tab"' <<< "$menu_after")" '^1 1 1 0$'
+
 # Web: text joined into lines, a link followed by touch, back, scrolling.
 web=$(p open 'https://en.wikipedia.org/wiki/Seoul')
 check "web headings are named" "$web" 'heading "Seoul"'
 check "web text carries its links inline" "$web" 'text ".*\{@e[0-9]+ capital\}'
 check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5000)" 'Capital city'
 check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
-# A menu over the page: both can scroll, and the one on top is the one a screen scroll moves.
-p tap 'Customize and control Google Chrome' > /dev/null
-out=$(p scroll down)
-check "a screen scroll moves the menu on top, not the page behind it" "$(grep -c 'app_menu_list' <<< "$out") $(grep -c 'group "New tab"' <<< "$out")" '^1 0$'
-p key back > /dev/null
 check "web page scrolls" "$(p scroll down)" 'Did scroll'
 # Scrolling up at the top must not drag the page down, which reloads it ("pull to refresh").
 p scroll up > /dev/null
