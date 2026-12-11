@@ -250,6 +250,11 @@ type tool struct {
 	readOnly bool
 }
 
+// Page names accepted by Targets.settingsPage, in the order of the phone's catalog.
+const settingsPageNames = "display, wifi, bluetooth, sound, notifications, battery, apps, location, date, language, " +
+	"accessibility, security, storage, developer, airplane, data, nfc, about, update, keyboard, privacy, dnd, vpn, " +
+	"hotspot, accounts, default-apps"
+
 func tools() []tool {
 	return []tool{
 		{
@@ -262,10 +267,9 @@ func tools() []tool {
 		},
 		{
 			name: "open",
-			description: "Start an app by name or package, open a URL, or open a settings page directly: settings:display, wifi, " +
-				"bluetooth, sound, notifications, battery, apps, location, date, language, accessibility, security, storage. " +
-				"Shortcuts fill in a form for you: alarm:07:30?days=weekdays&label=x (days: mon,tue.., weekdays, weekend, daily), " +
-				"timer:3m, event:?title=x&start=2026-12-06T15:00&end=2026-12-06T16:00&location=y (then tap Save). Returns the new screen.",
+			description: "Open an app, URL or settings:PAGE. Pages vary by device: " + settingsPageNames + ". " +
+				"Form shortcuts: alarm:07:30?days=weekdays&label=x (days: mon,tue.., weekdays, weekend, daily), " +
+				"timer:3m, event:?title=x&start=2026-12-06T15:00&end=2026-12-06T16:00&location=y (then tap Save).",
 			schema: objectSchema(`"app":{"type":"string","description":"App name, package, URL, settings:PAGE or a shortcut"},`+actionProps, "app"),
 			call:   callOpen,
 		},

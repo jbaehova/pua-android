@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,25 @@ func text(t *testing.T, res *mcp.CallToolResult) string {
 		t.Fatalf("first content is %T, want text", res.Content[0])
 	}
 	return tc.Text
+}
+
+func TestAdvertisedSettingsPagesMatchPhoneCatalog(t *testing.T) {
+	source, err := os.ReadFile("../../server/src/dev/pua/server/Targets.java")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, found := strings.Cut(string(source), "String[][] SETTINGS_PAGES = {")
+	if !found {
+		t.Fatal("settings page table not found in Targets.java")
+	}
+	table, _, _ = strings.Cut(table, "};")
+	var names []string
+	for _, row := range regexp.MustCompile(`\{\s*"([^"]+)"\s*,`).FindAllStringSubmatch(table, -1) {
+		names = append(names, row[1])
+	}
+	if got := strings.Join(names, ", "); got != settingsPageNames {
+		t.Fatalf("open advertises %q, phone catalog has %q", settingsPageNames, got)
+	}
 }
 
 func TestListTools(t *testing.T) {
