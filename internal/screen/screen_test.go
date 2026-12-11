@@ -52,6 +52,28 @@ func app(display int, pkg, title string, focused bool, nodes ...Node) Window {
 	return Window{Display: display, Type: "app", Pkg: pkg, Title: title, Focused: focused, Nodes: nodes}
 }
 
+func TestCustomTabTitle(t *testing.T) {
+	toolbar := []Node{
+		{Role: "LinearLayout", ID: "title_url_container"},
+		{Depth: 1, Role: "TextView", ID: "title_bar", Text: "First page"},
+	}
+	opts := Options{AgentDisplay: 7}
+	w := app(7, "com.android.chrome", "Chrome", true, toolbar...)
+	if got := header(&w, opts); got != "# agent screen: Chrome: First page (com.android.chrome) [focused]" {
+		t.Fatal(got)
+	}
+	w.Nodes[1].Text = "Next\npage"
+	if got := windowTitle(&w, opts); got != "Chrome: Next page" {
+		t.Fatal(got)
+	}
+	// A document can use the same IDs as the toolbar.
+	w.Nodes = append([]Node{{Role: "WebView"}}, toolbar...)
+	w.Nodes[1].Depth, w.Nodes[2].Depth = 1, 2
+	if got := windowTitle(&w, opts); got != "Chrome" {
+		t.Fatalf("page content used as window title: %q", got)
+	}
+}
+
 func TestFormat(t *testing.T) {
 	keep := app(7, "com.google.android.keep", "Keep Notes", true,
 		Node{Ref: 51, Depth: 0, Role: "EditText", Hint: "Title", Flags: "cle"},

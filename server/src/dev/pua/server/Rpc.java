@@ -687,7 +687,9 @@ final class Rpc {
         if (code == KeyEvent.KEYCODE_APP_SWITCH && d != 0) {
             throw new RpcError("no_recents", "recent apps are only on the main screen");
         }
-        if (code == KeyEvent.KEYCODE_ENTER) automation.guard.checkEnter(d);
+        if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE) {
+            automation.guard.checkActivationKey(d, code == KeyEvent.KEYCODE_ENTER);
+        }
         Done done = new Done(d, automation.events.now());
         try {
             automation.input.key(code, d);

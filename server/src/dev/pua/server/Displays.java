@@ -73,7 +73,7 @@ final class Displays {
     private Image latest;
     private final Object frameLock = new Object();
 
-    /** Root tasks that belonged to the main display before an app launch moved them to the agent display. */
+    /** Owner root tasks to return if found on the agent display during shutdown. */
     private final Set<Integer> borrowed = new HashSet<>();
 
     // ------------------------------------------------------------------ agent display
@@ -135,10 +135,8 @@ final class Displays {
         int id = agentId();
         for (int[] task : rootTasks()) {
             if (task[1] != id) continue;
-            if (borrowed.contains(task[0])) moveBackUnderneath(task[0]);
-            else exec("am", "stack", "remove", String.valueOf(task[0]));
+            releaseTask(task[0]);
         }
-        borrowed.clear();
         restoreAudio();
         agent.release();
         agent = null;
@@ -150,10 +148,11 @@ final class Displays {
             for (int[] task : rootTasks()) {
                 if (task[1] != id) continue;
                 left = true;
-                exec("am", "stack", "remove", String.valueOf(task[0]));
+                releaseTask(task[0]);
             }
             if (!left) break;
         }
+        borrowed.clear();
         synchronized (frameLock) {
             if (latest != null) {
                 latest.close();
@@ -165,6 +164,11 @@ final class Displays {
         reader = null;
         readerThread.quitSafely();
         readerThread = null;
+    }
+
+    private void releaseTask(int rootTaskId) {
+        if (borrowed.contains(rootTaskId)) moveBackUnderneath(rootTaskId);
+        else exec("am", "stack", "remove", String.valueOf(rootTaskId));
     }
 
     /**
@@ -586,12 +590,17 @@ final class Displays {
             browserStack = exec("am", "stack", "list");
             for (int[] t : rootTasks(browserStack)) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
             if (browserLink && "com.android.chrome".equals(pkg)) {
+                // A later browser action can reparent an owner task after the launch check has finished.
+                borrowed.addAll(before);
                 // A second tabbed activity can still select the URL in the owner's Chrome window.
                 // A Custom Tab renders the agent's URL outside the regular tab model.
                 cmd.add("-p");
                 cmd.add(pkg);
                 cmd.add("--esn");
                 cmd.add("android.support.customtabs.extra.SESSION");
+                cmd.add("--ei");
+                cmd.add("android.support.customtabs.extra.TITLE_VISIBILITY");
+                cmd.add("1"); // CustomTabsIntent.SHOW_PAGE_TITLE
                 cmd.add("-f");
                 cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
             } else {

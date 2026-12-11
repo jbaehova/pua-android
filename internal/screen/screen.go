@@ -711,6 +711,30 @@ func visibleWindows(s *Snapshot) []*Window {
 	return out
 }
 
+// Chrome labels the Custom Tab window "Chrome" even when its toolbar shows a page title.
+func windowTitle(w *Window, o Options) string {
+	if w.Display == 0 || w.Display != o.AgentDisplay || w.Type != "app" || w.Pkg != "com.android.chrome" || w.Title != "Chrome" {
+		return w.Title
+	}
+	MarkWeb(w.Nodes)
+	for i, n := range w.Nodes {
+		if n.Web || n.ID != "title_url_container" {
+			continue
+		}
+		for _, child := range w.Nodes[i+1:] {
+			if child.Depth <= n.Depth {
+				break
+			}
+			if !child.Web && child.ID == "title_bar" && child.Role == "TextView" {
+				if title := strings.Join(strings.Fields(child.Text), " "); title != "" {
+					return "Chrome: " + title
+				}
+			}
+		}
+	}
+	return w.Title
+}
+
 func header(w *Window, o Options) string {
 	where := displayName(w.Display, o.AgentDisplay)
 	if w.Type == "keyboard" {
@@ -720,8 +744,8 @@ func header(w *Window, o Options) string {
 		return "# " + where + ": " + w.Pkg + " is blocked for agents, content hidden"
 	}
 	name := w.Pkg
-	if w.Title != "" && w.Title != w.Pkg {
-		name = w.Title + " (" + w.Pkg + ")"
+	if title := windowTitle(w, o); title != "" && title != w.Pkg {
+		name = title + " (" + w.Pkg + ")"
 	}
 	var tags []string
 	if w.Type != "app" && w.Type != "" {
