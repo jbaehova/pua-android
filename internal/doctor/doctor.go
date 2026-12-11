@@ -171,6 +171,13 @@ func Run(serial string) (checks []Check, ok bool) {
 			Fix: "Agents can still read and act on apps. Taps by coordinates, drags, buttons in web pages and typing Korean need it unlocked"})
 	}
 
+	for _, mode := range []string{"ignore", "default"} {
+		out := sh("cmd appops query-op --user current PLAY_AUDIO " + mode)
+		if names := audioPackages(out); len(names) > 0 {
+			add(Check{Level: "info", Name: "app audio", Detail: fmt.Sprintf("PLAY_AUDIO %s (%s). These may be the owner's own settings.", mode, strings.Join(names, ", "))})
+		}
+	}
+
 	// Leftovers from earlier sessions
 	displays := sh("dumpsys window displays | grep -c 'Display: mDisplayId'")
 	if displays == "" {
@@ -238,6 +245,19 @@ func installHint(goos string) string {
 	default:
 		return "Install Android platform tools with your package manager, for example: sudo apt install adb"
 	}
+}
+
+// query-op prints one package per line, or a message such as "No operations.".
+var audioPackageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$`)
+
+func audioPackages(out string) []string {
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if name := strings.TrimSpace(line); audioPackageName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func firstLine(s string) string {

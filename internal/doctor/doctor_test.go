@@ -24,6 +24,16 @@ func TestOneUIVersion(t *testing.T) {
 	}
 }
 
+func TestAudioPackages(t *testing.T) {
+	out := "  com.example.player\r\nandroid\nNo operations.\n"
+	if got := audioPackages(out); !reflect.DeepEqual(got, []string{"com.example.player", "android"}) {
+		t.Errorf("audioPackages = %v", got)
+	}
+	if got := audioPackages("No operations."); len(got) != 0 {
+		t.Errorf("empty query returned %v", got)
+	}
+}
+
 func TestBoundServices(t *testing.T) {
 	line := "     Bound services:{Service[label=Dictation, id=com.example.dictation/.service.DictationAccessibilityService, isDefault=false], Service[label=Other, id=com.example/.A11y, isDefault=false]}"
 	want := []string{"com.example.dictation/.service.DictationAccessibilityService", "com.example/.A11y"}
