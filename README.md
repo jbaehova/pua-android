@@ -54,20 +54,20 @@ Other phone tools get at your apps by taking the screen you look at. pua-android
 
 ## Measured
 
-Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), each done by Claude Code with the tool's MCP server attached. Same phone, same prompts.
+Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), done by Claude Code through each of seven tools that let an agent drive an Android phone over MCP. Same phone, same prompts, one night in December 2026. Every tool finished every task.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/benchmark-dark.svg">
-    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks. Wall time: pua-android 73 to 80 seconds, mobile-mcp 230, agent-device 224. Model calls: 24 to 26, 58, 83. Input tokens: 0.21 to 0.23 million, 1.82 million, 5.07 million. Runs that took over the owner's screen: 0 of 18, 6 of 6, 6 of 6.">
+    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks with Claude Code. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner\'s screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
   </picture>
 </p>
 
-About a third of the time, and an eighth or less of the input tokens. It was also the only one that left the owner's screen alone, which is no surprise: the other two work on the screen you look at, by design.
+Under a third of the time of the next fastest, and the fewest model calls and input tokens. It was also the only one that left the owner's screen alone, which is no surprise: the others work on the screen you look at, by design.
 
 | Also measured | What came out |
 | --- | --- |
-| **A second agent** | The same six tasks through Codex: 125 to 133 s against 310 s for mobile-mcp, and 30 to 34 model calls against 69. |
+| **A second agent** | The same seven tools through Codex: 123 s for pua-android, against 247 s for the next fastest and up to 775 s. |
 | **176 kinds of task** | Settings, web forms, long pages, maps, drags, shopping that must not buy. Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop. |
 | **What a fix is worth** | Every slow run is read and the tool is fixed, not the prompt. A page that grows as it is scrolled went from 127 s and 24 model calls to 23 s and 4. |
 
@@ -144,6 +144,14 @@ Server on the phone                pushed with adb, runs as the shell user, no A
    |- acts through accessibility actions, input events and the clipboard
 ```
 
+pua-android is not a wrapper around the phone's stock command line tools. `adb` is only the cable, and the MCP SDK is the Go module's one direct dependency. The server on the phone and the binary on the computer are this project's own code, written for a phone that someone else is using at the same time:
+
+- **It knows when a screen is ready.** The server follows accessibility events, with no fixed pauses, and tells a page that is loading from a stopwatch that never stops.
+- **It says only what changed.** A screen becomes text, a web page becomes paragraphs, and an action answers with only what changed.
+- **It checks its own actions.** A scroll that moved nothing and a text the app did not keep are caught on the phone, before the agent is told.
+
+[Built, not wrapped](docs/how-it-works.md#built-not-wrapped) goes through the parts and why each one is there.
+
 ### A real run
 
 <p align="center"><img src="assets/demo.gif" width="400" alt="Left: the owner's screen with a stopwatch that keeps running. Right: the agent's hidden screen, where Claude Code works out a tip split in Calculator and then opens a Wikipedia page."></p>
@@ -160,7 +168,7 @@ Server on the phone                pushed with adb, runs as the shell user, no A
 | [Safety and limits](docs/limits.md) | What you hand over, what is refused, the config file |
 | [Known limits](docs/known-limits.md) | What does not work yet, and why |
 | [Benchmark](docs/benchmark.md) | Everything measured so far, and the method |
-| [How it works](docs/how-it-works.md) | The hidden display and the helper on the phone |
+| [How it works](docs/how-it-works.md) | The hidden display, and the parts that were written for it |
 | [The story](docs/story.md) | One phone, a growing list of tasks, and every failure read |
 
 ## Status

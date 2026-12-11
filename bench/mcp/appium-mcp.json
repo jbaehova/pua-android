@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "npx", "args": ["-y", "appium-mcp@3.0.0"], "env": { "ANDROID_HOME": "${ANDROID_HOME}" } } } }

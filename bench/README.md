@@ -18,7 +18,9 @@ Raw streams go to `results/raw/<tool>/`. One summary line per run is appended to
 
 ## Setup
 
-- The other tools are pinned in `package.json` and installed locally with `npm install`. MCP configs are in `mcp/`, each with one server named `phone`. `mcp/pua-android.json` runs this repository's build at `../bin/pua-android`, so run `make build` at the repository root first (or `go build -o bin/ ./cmd/pua-android`).
+- MCP configs are in `mcp/`, each with one server named `phone`. mobile-mcp and agent-device are pinned in `package.json` and installed locally with `npm install`. Android-MCP and android-pilot are run by `uvx` at a pinned version, and Appium MCP by `npx`. Maestro needs its CLI (`maestro`) on `PATH`, and Appium needs `ANDROID_HOME` set to an Android SDK folder that has `platform-tools` in it.
+- Maestro and Appium install their driver apps on the phone on first use, and Appium also changes three `hidden_api_policy` settings. `compare.sh` puts those settings back when they were not there before. Uninstall the driver apps yourself afterwards (`adb shell pm list packages | grep -E 'maestro|appium'`).
+- Only one program can drive the phone's UI at a time, and several tools keep their driver after a run. `free-automation.sh` stops every known leftover, and `batch.sh`, `cleanup.sh` and `timer-check.sh` call it first. `mcp/pua-android.json` runs this repository's build at `../bin/pua-android`, so run `make build` at the repository root first (or `go build -o bin/ ./cmd/pua-android`).
 - pua-android runs on its own background display, so `run.mjs` skips the awake check and the Home key for it.
 - Each run uses `--strict-mcp-config`, `--tools ""` (no built-in tools, so the agent can only use the phone tools), `--setting-sources local` and `ENABLE_TOOL_SEARCH=false`, so every tool definition is loaded up front as it ships.
 - Model and effort default to Opus at high effort.
@@ -45,6 +47,9 @@ node run.mjs mobile-mcp T6-calculator
 node run.mjs pua-android T6-calculator --agent codex     # the same task through Codex (gpt-6.2-sol by default)
 RUN_ARGS="--agent codex" ./batch.sh pua-android T1-alarm T2-timer   # a batch through Codex
 ./batch.sh agent-device T6-calculator T3-dark-mode T2-timer T5-calendar T1-alarm T4-note
+./compare.sh mobile-mcp maestro pua-android   # the six tasks for each tool in turn, cleaning up after each
+./compare.sh mobile-mcp:codex pua-android:codex
+node compare-table.mjs --since 2026-12-10T13:00 --agent codex   # totals and per-task times of the latest runs
 ./repeat.sh pua-android 3              # the six tasks, three rounds, with cleanup after each round
 ./cleanup.sh                           # after any run that creates an alarm, note or event
 ./smoke.sh                             # scripted checks through the CLI, no model: a minute and a half
@@ -64,7 +69,7 @@ One round of all 176 tasks through Codex (gpt-6.2-sol, high effort) with the bui
 
 Seventeen of the tasks were run again through both agents after the instructions were reworded (`open` takes an address directly): Codex went from 525 s and 106 model calls to 449 s and 102, Claude Code stayed where it was (210 s and 59 calls, then 217 s and 60).
 
-The six tasks were also run through Codex with mobile-mcp (310 s, 69 model calls, 1.92M input tokens, all six done). A run with agent-device right after it is not kept: mobile-mcp leaves a helper on the phone for half an hour, only one program can use UI automation at a time, and agent-device could not read the screens. `cleanup.sh` stops such leftovers now. That run will be repeated.
+On the night of 10 to 11 December 2026 the six tasks were run through seven tools with both agents (`compare.sh`): mobile-mcp, agent-device, Android-MCP, android-pilot, Appium MCP, Maestro and pua-android. All 84 runs finished their task. The tables are in [docs/benchmark.md](../docs/benchmark.md). A first attempt that night is not kept: a cleanup command ended itself before it stopped Maestro's driver, so every tool after it could not read the screen, and the cleanup could not remove a test alarm. `free-automation.sh` has the fix, and `compare.sh` now stops when the Clock app cannot be read or the test alarm is still there after a tool's cleanup. Earlier lines hold a Codex run with mobile-mcp (310 s, 69 model calls) from 9 December.
 
 `calendar-check.sh` and `batch.sh` are given the id of the newest calendar event on the maintainer's phone as a baseline (1324). On another phone, pass your own: events with a higher id and the task's title are the ones removed.
 

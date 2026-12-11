@@ -62,8 +62,10 @@ final class Guard {
     }
 
     /**
-     * Texts in the title area of the node's window (its top 15%), used to tell which chat a send button belongs
-     * to. Only the title area counts, so a name that appears in a message body does not unlock sending.
+     * Texts in the title row of the node's window, used to tell which chat a send button belongs to. The title
+     * row is the first row of labeled elements at the top of the window: the back button, the chat's name and
+     * the buttons beside it. What sits under that row does not count, so a pinned notice, a banner or a message
+     * that says an allowed chat's name does not unlock sending.
      */
     static java.util.Set<String> windowTexts(AccessibilityNodeInfo n) {
         java.util.Set<String> out = new java.util.HashSet<>();
@@ -72,21 +74,55 @@ final class Guard {
         if (root == null) return out;
         Rect r = new Rect();
         root.getBoundsInScreen(r);
-        collectTexts(root, out, new int[] {0}, r.top + Math.round(r.height() * 0.15f));
+        List<Rect> where = new java.util.ArrayList<>();
+        List<String> what = new java.util.ArrayList<>();
+        collectTexts(root, where, what, new int[] {0}, r.top + Math.round(r.height() * 0.15f));
+        // The row starts at the labeled element that begins highest, and takes in every element whose middle is
+        // level with one already in it: a tall back button and the shorter name next to it are one row.
+        int first = -1;
+        for (int i = 0; i < where.size(); i++) {
+            if (first < 0 || where.get(i).top < where.get(first).top) first = i;
+        }
+        if (first < 0) return out;
+        int top = where.get(first).top, bottom = where.get(first).bottom;
+        for (boolean grew = true; grew; ) {
+            grew = false;
+            for (Rect b : where) {
+                int mid = b.centerY();
+                if (mid < top || mid > bottom) continue;
+                if (b.top < top || b.bottom > bottom) {
+                    // A row is a bar, not a panel: an element much taller than the first one is a container.
+                    if (b.height() > 3 * where.get(first).height()) continue;
+                    top = Math.min(top, b.top);
+                    bottom = Math.max(bottom, b.bottom);
+                    grew = true;
+                }
+            }
+        }
+        for (int i = 0; i < where.size(); i++) {
+            int mid = where.get(i).centerY();
+            if (mid >= top && mid <= bottom) out.add(what.get(i));
+        }
         return out;
     }
 
-    private static void collectTexts(AccessibilityNodeInfo n, java.util.Set<String> out, int[] count, int maxTop) {
+    private static void collectTexts(AccessibilityNodeInfo n, List<Rect> where, List<String> what, int[] count, int maxTop) {
         if (count[0]++ > 400) return;
         Rect r = new Rect();
         n.getBoundsInScreen(r);
-        if (r.top <= maxTop && r.bottom <= maxTop + 40) {
-            if (nonEmpty(n.getText())) out.add(n.getText().toString());
-            if (nonEmpty(n.getContentDescription())) out.add(n.getContentDescription().toString());
+        if (r.top <= maxTop && r.bottom <= maxTop + 40 && r.height() > 0 && n.isVisibleToUser()) {
+            if (nonEmpty(n.getText())) {
+                where.add(r);
+                what.add(n.getText().toString());
+            }
+            if (nonEmpty(n.getContentDescription())) {
+                where.add(r);
+                what.add(n.getContentDescription().toString());
+            }
         }
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = n.getChild(i);
-            if (c != null) collectTexts(c, out, count, maxTop);
+            if (c != null) collectTexts(c, where, what, count, maxTop);
         }
     }
 

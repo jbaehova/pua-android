@@ -2,261 +2,110 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="landing">
+<div id="w">
 {{template "topbar" .}}
-<main>
+<div id="c">
+<div id="m">
 
-<section class="hero wrap">
-  <div class="hero-text">
-    <h1><span>Your agent uses your phone.</span><span>So do you.</span></h1>
-    <p class="lead">pua-android connects Claude Code, Codex, Cursor or any agent that speaks MCP to the Android phone you use every day. The agent works in your apps on a hidden second screen, so your screen, your keyboard and your sound stay yours.</p>
+<h2>What is it?</h2>
+{{template "stage" .}}
+<p><b>Your agent uses your phone. So do you.</b></p>
+<p>pua-android connects Claude Code, Codex, Cursor or any agent that speaks MCP to the Android phone you use every day. The agent works in your apps on a second screen that nobody sees, muted. Your screen, your keyboard and your sound stay yours.</p>
+<p>When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.</p>
 
-    <div class="install" data-install>
-      <div class="install-tabs" role="tablist" aria-label="Your computer">
-        <button role="tab" aria-selected="true" aria-controls="cmd-unix" id="tab-unix">macOS and Linux</button>
-        <button role="tab" aria-selected="false" aria-controls="cmd-win" id="tab-win" tabindex="-1">Windows</button>
-        <button class="copy" type="button" data-copy-shown>Copy</button>
-      </div>
-      <div class="cmd" role="tabpanel" id="cmd-unix" aria-labelledby="tab-unix">
-        <code>curl -fsSL https://jbaehova.github.io/pua-android/install.sh | sh</code>
-      </div>
-      <div class="cmd" role="tabpanel" id="cmd-win" aria-labelledby="tab-win" hidden>
-        <code>irm https://jbaehova.github.io/pua-android/install.ps1 | iex</code>
-      </div>
-    </div>
-    <p class="hero-note">One binary{{if .Version}}, {{.Version}}{{end}}. Nothing to install on the phone. It needs <a href="docs/install/#adb">adb</a>.</p>
-    <p class="hero-links"><a class="button" href="docs/quickstart/">Quick start</a><a href="docs/">Read the docs</a></p>
+<h2>What you do not need</h2>
+<ul>
+  <li><b>An app on the phone.</b> There is no APK. The computer pushes a small helper over adb, and it exits when the session ends.</li>
+  <li><b>An accessibility permission.</b> Nothing to enable, and the accessibility services you already run keep running.</li>
+  <li><b>A special keyboard.</b> 한글 goes in as it is, with your own keyboard left in place.</li>
+  <li><b>Node or Python.</b> One binary for macOS, Linux and Windows. The only other thing it needs is adb.</li>
+  <li><b>Your screen.</b> You keep using the phone, and most things also work while it is locked.</li>
+</ul>
+
+<h2>Benchmark</h2>
+<p>Six everyday tasks in system apps: an alarm, a timer, dark mode, a note in Korean, a calendar event and a calculation. Seven tools that let an agent drive an Android phone did them with Claude Code as the agent, on the same phone, with the same prompts, in one night. Every tool finished every task.</p>
+<table class="t chart">
+  <tr><th scope="row">Wall time</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:14.3%"></i><b>67 s</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:46.2%"></i><b>216 s</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:58.1%"></i><b>272 s</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:60.7%"></i><b>284 s</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:75.0%"></i><b>351 s</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:93.2%"></i><b>436 s</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>468 s</b></span></div></td></tr>
+  <tr><th scope="row">Model calls</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:11.8%"></i><b>24</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:24.6%"></i><b>50</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:50.2%"></i><b>102</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:27.6%"></i><b>56</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:34.0%"></i><b>69</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>203</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:37.9%"></i><b>77</b></span></div></td></tr>
+  <tr><th scope="row">Input tokens</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:2.5%"></i><b>0.23M</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:15.4%"></i><b>1.44M</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:68.7%"></i><b>6.44M</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:6.1%"></i><b>0.57M</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:19.6%"></i><b>1.84M</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>9.37M</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:30.6%"></i><b>2.87M</b></span></div></td></tr>
+  <tr><th scope="row">Runs that took your screen</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><span class="pips">{{range seq 6}}<i></i>{{end}}</span><b>0 of 6</b></span></div><div class="bar-row"><span>the others</span><span class="tr"><span class="pips on">{{range seq 6}}<i></i>{{end}}</span><b>6 of 6</b></span></div></td></tr>
+</table>
+<p class="cap">Fig. 2. Totals for the six tasks, one run of each, December 2026. The others work on the screen you look at, by design.</p>
+<ul>
+  <li>Through Codex as the agent: 123 s for pua-android, against 247 s for the next fastest and up to 775 s.</li>
+  <li>176 kinds of task: Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop.</li>
+  <li>Every slow run is read, and the tool is fixed, not the prompt. A page that grows as it is scrolled went from 127 s to 23 s.</li>
+</ul>
+<p>These are small samples on one phone, a Galaxy S25. <a href="docs/benchmark/">All the numbers and the method</a>.</p>
+
+<h2>Built, not wrapped</h2>
+<p>This is not a wrapper around the phone's stock tools. adb is only the cable, and the MCP SDK is the one dependency. What sits between them was written here, for a phone that someone else is using at the same time.</p>
+<table class="t">
+  <tr><th>Part</th><th>What it does</th><th class="n">Lines</th></tr>
+  {{range .Parts}}<tr><td><a href="{{$.Repo}}/blob/main/{{index .Files 0}}">{{.Name}}</a></td><td>{{.What}}</td><td class="n">{{thousands .Lines}}</td></tr>
+  {{end}}<tr><td colspan="2"><b>All of it</b>, on the phone and on the computer, tests not counted</td><td class="n"><b>{{.Lines}}</b></td></tr>
+</table>
+<p><a href="docs/how-it-works/#built-not-wrapped">The parts, and why each one is there</a>. <a href="docs/story/">The story of how it was built</a>.</p>
+
+<h2>News</h2>
+<dl class="news">
+  {{range .News}}<dt>{{.Date}} <span>pua-android {{.Version}} released</span></dt>
+  <dd>{{.Text}}</dd>
+  {{end}}
+</dl>
+<p><a href="{{.Repo}}/blob/main/CHANGELOG.md">Older news</a> ({{.Releases}} releases so far)</p>
+
+</div>
+<div id="s">
+
+<div class="box">
+  <h3>Download</h3>
+  <div class="box-in">
+    <p>Current version: <b>{{.Version}}</b></p>
+    <p>macOS, Linux:</p>
+    <div class="cmd"><pre><code>curl -fsSL https://jbaehova.github.io/pua-android/install.sh | sh</code></pre><button type="button" class="copy">Copy</button></div>
+    <p>Windows:</p>
+    <div class="cmd"><pre><code>irm https://jbaehova.github.io/pua-android/install.ps1 | iex</code></pre><button type="button" class="copy">Copy</button></div>
+    <p>Then, with <a href="docs/install/#adb">adb</a> installed and the phone plugged in:</p>
+    <div class="cmd"><pre><code>pua-android setup</code></pre><button type="button" class="copy">Copy</button></div>
+    <p><a href="docs/install/">Install, step by step</a></p>
   </div>
-  <figure class="hero-mark">
-    {{.Mark}}
-    <figcaption><b>fig. 1</b> An agent pulls the strings, on a screen you never see.</figcaption>
-  </figure>
-</section>
+</div>
 
-<section class="band wrap" id="demo">
-  <div class="two">
-    <div>
-      <h2>It works where you are not looking</h2>
-      <p>Your phone already has what an agent lacks: your apps, signed in. Other tools get at them by taking the screen you look at. pua-android opens them on a display that no screen is attached to, muted.</p>
-      <p>When a step is yours (a login, a payment, a one-time code), the agent hands the app over to your screen, and goes on from the same place when you are done.</p>
-    </div>
-    {{template "stage" .}}
-  </div>
-</section>
-
-<section class="band wrap" id="without">
-  <h2>What you do not need</h2>
-  <ul class="without">
-    <li>
-      <h3><span class="struck">An app on the phone<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6.2C18 3.4 34 7.6 52 5.1S84 3.2 100 5.8"/></svg></span></h3>
-      <p>There is no APK. The computer pushes a small helper over adb. It runs as the shell user and exits when the session ends.</p>
-    </li>
-    <li>
-      <h3><span class="struck">An accessibility permission<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4.6C22 7.2 40 3.1 60 5.6S88 6.8 100 4.2"/></svg></span></h3>
-      <p>Nothing to enable, and the accessibility services you already run keep running.</p>
-    </li>
-    <li>
-      <h3><span class="struck">A special keyboard<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5.8C14 3.6 38 6.9 56 4.4S86 6.4 100 5"/></svg></span></h3>
-      <p>Korean and other languages are typed as they are, with your own keyboard left in place.</p>
-    </li>
-    <li>
-      <h3><span class="struck">Node or Python<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4.9C24 6.8 42 3.4 62 5.9S90 4 100 5.6"/></svg></span></h3>
-      <p>One binary for macOS, Linux and Windows. The only other thing it needs is adb.</p>
-    </li>
-    <li>
-      <h3><span class="struck">Your screen<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6C20 3.8 44 7 64 4.6S90 5.8 100 4.4"/></svg></span></h3>
-      <p>The agent's apps run on the hidden display. You keep using the phone, and most things also work while it is locked.</p>
-    </li>
-  </ul>
-</section>
-
-<section class="band wrap" id="measured">
-  <h2>Measured on the phone it was built for</h2>
-  <p class="measure">Six everyday tasks in system apps: an alarm, a timer, dark mode, a note in Korean, a calendar event and a calculation. Each tool did them with Claude Code as the agent, on the same phone, with the same prompts.</p>
-
-  <figure class="charts" aria-label="Six tasks with three tools">
-    <div class="legend" aria-hidden="true"><span><i class="key us"></i>pua-android</span><span><i class="key them"></i>other phone tools</span></div>
-    <div class="chart-grid">
-      <div class="chart">
-        <h3>Wall time</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:33.3%"></i><b>73 to 80 s</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:100%"></i><b>230 s</b></dd></div>
-          <div class="row"><dt>agent-device</dt><dd><i class="bar them" style="--v:97.4%"></i><b>224 s</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>Model calls</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:30.1%"></i><b>24 to 26</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:69.9%"></i><b>58</b></dd></div>
-          <div class="row"><dt>agent-device</dt><dd><i class="bar them" style="--v:100%"></i><b>83</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>Input tokens</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:4.3%"></i><b>0.21M to 0.23M</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:35.9%"></i><b>1.82M</b></dd></div>
-          <div class="row"><dt>agent-device</dt><dd><i class="bar them" style="--v:100%"></i><b>5.07M</b></dd></div>
-        </dl>
-      </div>
-    </div>
-    <div class="takeover">
-      <h3>Runs that took over the owner's screen</h3>
-      <dl>
-        <div class="row"><dt>pua-android</dt><dd><span class="pips">{{range seq 18}}<i></i>{{end}}</span><b>0 of 18</b></dd></div>
-        <div class="row"><dt>mobile-mcp</dt><dd><span class="pips on">{{range seq 6}}<i></i>{{end}}</span><b>6 of 6</b></dd></div>
-        <div class="row"><dt>agent-device</dt><dd><span class="pips on">{{range seq 6}}<i></i>{{end}}</span><b>6 of 6</b></dd></div>
-      </dl>
-    </div>
-    <figcaption><b>fig. 3</b> Totals for the six tasks. mobile-mcp 1.0.21 and agent-device 0.21.46 were run once per task, pua-android v0.1.4 for three rounds: the ranges are the three round totals. The other two work on the screen you look at, by design.</figcaption>
-  </figure>
-
-  <h3 class="sub">Then a second agent</h3>
-  <p class="measure">All of that was measured with the agent the tool was built with. So the same six tasks went through Codex, which had never touched it.</p>
-  <figure class="charts" aria-label="Six tasks through Codex">
-    <div class="chart-grid">
-      <div class="chart">
-        <h3>Wall time</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:41.6%"></i><b>125 to 133 s</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:100%"></i><b>310 s</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>Model calls</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:46.4%"></i><b>30 to 34</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:100%"></i><b>69</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>Input tokens</h3>
-        <dl>
-          <div class="row"><dt>pua-android</dt><dd><i class="bar us" style="--v:32.3%"></i><b>0.58M to 0.66M</b></dd></div>
-          <div class="row"><dt>mobile-mcp</dt><dd><i class="bar them" style="--v:100%"></i><b>1.92M</b></dd></div>
-        </dl>
-      </div>
-    </div>
-    <figcaption><b>fig. 4</b> The same six tasks through Codex. It puts over 15,000 tokens of its own into every model call, so the token gap is narrower here. The agent-device run was spoiled by a leftover helper and will be repeated.</figcaption>
-  </figure>
-
-  <div class="tasks-row tasks-wrap">
-    <div>
-      <h3 class="sub">176 kinds of task</h3>
-      <p>Settings, web forms, long pages, maps, drags, shopping that must not buy, tasks that carry something from one app to the next. Both agents finished 173 of them, and stopped at the same three.</p>
-      <dl class="facts">
-        <div><dt>Claude Code</dt><dd>173 of 176, 19 s a task</dd></div>
-        <div><dt>Codex</dt><dd>173 of 176, 31 s a task</dd></div>
-      </dl>
-    </div>
-    <figure class="tasks">
-      <div class="taskgrid" role="img" aria-label="176 dots, 173 of them filled">{{range seq 173}}<i></i>{{end}}<i class="stop"></i><i class="stop"></i><i class="stop"></i></div>
-      <figcaption><b>fig. 5</b> One dot per task. The three open ones stop where they have to: an app that closes itself while debugging is on, a privacy notice only the owner can accept, and a password.</figcaption>
-    </figure>
-  </div>
-
-  <h3 class="sub">Every slow run is read</h3>
-  <p class="measure">A failure or a slow run is traced to what in the tool made the agent stumble, and the tool is fixed, not the prompt. Three tasks, before and after their fix:</p>
-  <figure class="charts befores" aria-label="Three tasks before and after a fix">
-    <div class="chart-grid">
-      <div class="chart">
-        <h3>A page that grows as it is scrolled</h3>
-        <dl>
-          <div class="row"><dt>before</dt><dd><i class="bar them" style="--v:100%"></i><b>127 s</b></dd></div>
-          <div class="row"><dt>after</dt><dd><i class="bar us" style="--v:18.1%"></i><b>23 s</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>The end of a long page</h3>
-        <dl>
-          <div class="row"><dt>before</dt><dd><i class="bar them" style="--v:40.2%"></i><b>51 s</b></dd></div>
-          <div class="row"><dt>after</dt><dd><i class="bar us" style="--v:10.2%"></i><b>13 s</b></dd></div>
-        </dl>
-      </div>
-      <div class="chart">
-        <h3>A wide table, through Codex</h3>
-        <dl>
-          <div class="row"><dt>before</dt><dd><i class="bar them" style="--v:48.8%"></i><b>62 s</b></dd></div>
-          <div class="row"><dt>after</dt><dd><i class="bar us" style="--v:22%"></i><b>28 s</b></dd></div>
-        </dl>
-      </div>
-    </div>
-    <figcaption><b>fig. 6</b> All three on one scale. Thirty-one releases came out of this loop in the first four days.</figcaption>
-  </figure>
-  <p class="measure caveat">These are small samples on one phone, a Galaxy S25. <a href="docs/benchmark/">All the numbers and the method</a> are in the docs, and the harness is in the repository so you can run it on yours.</p>
-</section>
-
-<section class="band wrap" id="how">
-  <h2>How it works</h2>
-  <div class="flow">
-    <div class="node">
-      <h3>Your agent</h3>
-      <p>Claude Code, Codex, Cursor, or anything that speaks MCP. The model is the agent's own.</p>
-    </div>
-    <div class="link"><span>MCP over stdio</span></div>
-    <div class="node">
-      <h3>pua-android</h3>
-      <p>One Go binary on your computer. No model, no account, no API key.</p>
-    </div>
-    <div class="link"><span>adb, USB or Wi-Fi</span></div>
-    <div class="node phone">
-      <svg viewBox="0 0 220 190" aria-hidden="true">
-        <defs><pattern id="pd" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="3.5" cy="3.5" r="1.7" fill="currentColor"/></pattern></defs>
-        <rect x="96" y="8" width="96" height="172" rx="14" fill="url(#pd)"/>
-        <rect x="96" y="8" width="96" height="172" rx="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 5"/>
-        <rect x="28" y="10" width="96" height="172" rx="14" class="paper" stroke="currentColor" stroke-width="3"/>
-        <path d="M64 22h24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-        <text x="76" y="104" text-anchor="middle">you</text>
-        <text x="160" y="104" text-anchor="middle" class="paper-text">agent</text>
-      </svg>
-      <h3>Your phone</h3>
-      <p>A helper pushed over adb gives the agent a display of its own, hidden and muted, next to yours.</p>
-    </div>
-  </div>
-  <p class="measure"><a href="docs/how-it-works/">More on how it works</a>, and <a href="docs/story/">the story of how it was built</a>: one phone, a growing list of tasks, and every failure read.</p>
-</section>
-
-<section class="band wrap" id="limits">
-  <div class="two">
-    <div>
-      <h2>A seat belt, not a wall</h2>
-      <p>An agent on your phone can do damage, so some things are refused by the helper on the phone, where the agent cannot reach them.</p>
-      <p>The limits go by package names and by what a button says. An app that is not on the list, or a button with an unusual label, is not caught. What the agent reads goes to your agent and its model provider. Connect a phone and accounts you would let the agent see.</p>
-      <p><a href="docs/limits/">Read this before you connect a phone</a></p>
-    </div>
-    <ul class="refused">
-      <li><b>Banking, payment and password apps do not open.</b> Their screens show no content.</li>
-      <li><b>Payment, order and booking buttons need you.</b> Also for taps by coordinates.</li>
-      <li><b>Messages go only to chats you list.</b> By default that is none.</li>
-      <li><b>Password fields take no text,</b> and one-time codes are masked.</li>
+<div class="box">
+  <h3>Documentation</h3>
+  <div class="box-in">
+    <ul>
+      {{range .Docs}}<li><a href="docs/{{.Slug}}/">{{.Title}}</a></li>
+      {{end}}
     </ul>
   </div>
-</section>
+</div>
 
-<section class="band wrap" id="start">
-  <h2>Start</h2>
-  <ol class="steps">
-    <li>
-      <h3>Install the binary</h3>
-      <pre><code>curl -fsSL https://jbaehova.github.io/pua-android/install.sh | sh</code></pre>
-      <p>On Windows: <code>irm https://jbaehova.github.io/pua-android/install.ps1 | iex</code>. Turn on USB debugging and plug the phone in. <a href="docs/install/">Install, step by step</a></p>
-    </li>
-    <li>
-      <h3>Connect your agent</h3>
-      <pre><code>pua-android setup</code></pre>
-      <p>It checks the phone and adds pua-android to Claude Code and Codex. For Cursor and others, <a href="docs/quickstart/#add-it-to-an-agent-yourself">add the MCP server yourself</a>.</p>
-    </li>
-    <li>
-      <h3>Ask</h3>
-      <blockquote>Open the calculator on my phone and work out 12 times 34.</blockquote>
-      <p>The answer is 408, and your screen did not change while it was worked out.</p>
-    </li>
-  </ol>
-  <p class="measure caveat">Early development. Tested on one phone: a Galaxy S25 with One UI 9 and Android 17. It needs Android 11. A <a href="{{.Repo}}/issues/new/choose">report from another phone</a> is welcome, also when everything works.</p>
-</section>
+<div class="box">
+  <h3>Before you connect</h3>
+  <div class="box-in">
+    <ul>
+      <li>Banking and password apps do not open.</li>
+      <li>Payment and booking buttons need you.</li>
+      <li>Messages go only to chats you list.</li>
+      <li>Password fields take no text.</li>
+    </ul>
+    <p>A seat belt, not a wall. What the agent reads goes to your agent and its model provider. <a href="docs/limits/">Read this first</a></p>
+  </div>
+</div>
 
-</main>
+<div class="box">
+  <h3>Status</h3>
+  <div class="box-in">
+    <p>Early development. Tested on one phone: a Galaxy S25 with One UI 9 and Android 17. It needs Android 11.</p>
+    <p>A <a href="{{.Repo}}/issues/new/choose">report from another phone</a> is welcome, also when everything works.</p>
+  </div>
+</div>
+
+</div>
+</div>
 {{template "footer" .}}
+</div>
 </body>
 </html>

@@ -145,3 +145,14 @@ func TestLoadDoesNotShareDefaults(t *testing.T) {
 		t.Error("changing a loaded policy changed the built-in lists")
 	}
 }
+
+func TestMessagingAppsAddsToTheBuiltInList(t *testing.T) {
+	writeConfig(t, `{"messagingApps": ["com.example.chat", "com.kakao.talk", ""]}`)
+	p := Load()
+	if !slices.Contains(p.MessagingPackages, "com.example.chat") {
+		t.Errorf("com.example.chat is not checked as a messaging app: %v", p.MessagingPackages)
+	}
+	if len(p.MessagingPackages) != len(messaging)+1 {
+		t.Errorf("%d messaging apps, want the built-in %d and one more", len(p.MessagingPackages), len(messaging))
+	}
+}

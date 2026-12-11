@@ -72,10 +72,7 @@ func (f *fakeSession) Wait(text string, gone bool, timeoutMs int, display string
 }
 func (f *fakeSession) Apps() (session.Result, error)    { return f.answer("apps") }
 func (f *fakeSession) Handoff() (session.Result, error) { return f.answer("handoff") }
-func (f *fakeSession) Stop() bool {
-	f.stopped++
-	return true
-}
+func (f *fakeSession) Leave()                           { f.stopped++ }
 
 // harness connects a client to the server over the SDK's in-memory transport.
 type harness struct {

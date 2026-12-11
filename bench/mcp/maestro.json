@@ -1,0 +1,1 @@
+{ "mcpServers": { "phone": { "command": "maestro", "args": ["mcp", "--no-viewer"], "env": { "MAESTRO_CLI_NO_ANALYTICS": "1" } } } }
