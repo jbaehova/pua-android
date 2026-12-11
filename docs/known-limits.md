@@ -17,6 +17,7 @@ Tested on one phone so far: a Galaxy S25 with One UI 9 and Android 17. Reports f
 
 ## Web pages
 
+- When Chrome handles a web address on the agent screen, it opens a Custom Tab so you can keep using your own Chrome window. For a new tab, the tab switcher, the bookmarks list or Incognito, have the agent open Chrome by name. It can then enter the address in its own browser window.
 - Web pages do not say whether their checkboxes and radio buttons are on, and often not what they are called: Chrome only reports that to a screen reader. pua-android tells the agent, which then looks at a screenshot.
 - In a drag on a web page, Chrome on Android hands over plain text only. A page that passes anything else with the drag (HTML, for one) gets its drop with that part empty. Seen with the tool's own drags, not compared with a finger.
 - Sliders in web pages cannot be set by value, only by a tap at the right point: the browser does not report their range.
@@ -32,5 +33,5 @@ An app is muted while the agent has it open, and gets its sound back when you st
 
 ## Old versions
 
-- Versions up to v0.1.22 gave the sound back in a way the phone did not honor, so apps the agent had opened stayed silent, also after a restart of the phone. If that happened to you, update and run `pua-android stop` once: it gives every app its sound back. It does that for every app whose sound is switched off by that setting, also one it did not mute itself, since the phone has no screen where you could see or undo it.
+- Versions up to v0.1.22 could leave an app silent after the session ended or the phone restarted. If an app is still silent, run `pua-android doctor` to see which apps have an explicit `ignore` or `default` audio setting. Some of these settings may be yours. Current sessions record each setting they change so they can restore its previous value.
 - Versions up to v0.1.28 went on listing an app as if it were still on the agent screen after you had opened it yourself. Update if you run one.

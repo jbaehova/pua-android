@@ -3,6 +3,10 @@
 What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
 [commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
 
+## Unreleased
+
+- Web addresses that Chrome handles on the agent screen open in a Custom Tab to preserve the owner's window. The screen header includes the page title when Chrome shows it. For tasks that use multiple tabs, the bookmarks list or Incognito, the agent can open Chrome by name.
+
 ## v0.1.32 (2026-12-10)
 
 **New**
