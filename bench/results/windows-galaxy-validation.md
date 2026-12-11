@@ -44,7 +44,7 @@ The Windows v0.1.31 release ran over USB on the same S26+ for both models. Wall 
 
 [Audio restoration checks on this phone](windows-galaxy-audio.md)
 
-[Chrome foreground and tab-group checks on this phone](windows-galaxy-chrome-foreground.md)
+[Chrome and Samsung Internet foreground checks on this phone](windows-galaxy-chrome-foreground.md)
 
 ## Earlier benchmark rounds
 

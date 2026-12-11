@@ -1,4 +1,4 @@
-# Chrome foreground behavior on Galaxy S26+
+# Chrome and Samsung Internet foreground behavior on Galaxy S26+
 
 On December 11, 2026, a Google search opened by URL through PUA v0.1.31 interrupted Chrome on the owner's screen. Chrome disappeared from that screen during the search and the owner had to reopen it after PUA stopped. Opening Chrome by package name on the same phone kept the owner's original task visible. Both checks used the Windows release over USB on a Galaxy S26+ running Android 17 and One UI 9.0.
 
@@ -38,6 +38,28 @@ Five conditions were run once each. Android task IDs identified whether the owne
 | Chrome | Open Chrome by package, then open a Google search URL | The package launch created a separate task. The subsequent URL launch still moved the owner's original Chrome task to the agent display. |
 
 After the foreground URL trial, neither synthetic tab was listed by Chrome's debugging endpoint, and the group could not be verified on the first reopen. Both tabs were visible again later, and the final Chrome UI check confirmed they still belonged to the same group. The observed loss of the foreground task did not establish permanent tab deletion.
+
+## Samsung Internet as the default browser · v0.1.32
+
+On the same phone, Samsung Internet was temporarily set as the default browser. Android resolved the Google search URL to Samsung Internet before the run. Each launch path was tested once, starting with Samsung Internet visible on the owner display. PUA stopped between the two trials.
+
+| PUA action | During the trial | After PUA stopped |
+| --- | --- | --- |
+| Open Samsung Internet by package | The original owner task lost the foreground. The measurement did not establish where that task went. | The original task did not return to the foreground automatically. |
+| Open the search URL directly | The same Android task ID moved from the owner display to the agent display. The agent could read the test query in Samsung Internet. | Samsung Internet was no longer in the foreground on the owner display. |
+
+Chrome and Samsung Internet both lost the owner's foreground browser during a direct URL launch. Their package-launch results differed: Chrome kept the original task visible, while Samsung Internet lost foreground in its trial. Samsung Internet tab and group persistence was not measured. Cleanup restored Chrome as the default, verified it handled the same URL again, and confirmed audio restoration and PUA shutdown.
+
+## Post-fix checks for both browsers
+
+Run the following checks once with Chrome as the default and again with Samsung Internet as the default. Verify the search URL resolves to the selected browser. Use labeled test tabs and record the owner's task ID, selected tab and test group membership before each trial.
+
+| Starting state | Agent action | Pass condition |
+| --- | --- | --- |
+| Owner is reading a test tab | Open the browser by package, then stop PUA | The owner can scroll the original tab during the run and sees it after stop without reopening the browser. |
+| Owner is reading a test tab | From a fresh PUA session, open a search URL directly | The agent reads the search result on its display while the owner's original task and tab stay visible and usable through shutdown. |
+| Owner is reading a test tab | Open the browser by package, then open the URL in the same session | The URL step preserves the owner's foreground task just as the package step does. |
+| Browser is in the background behind Clock | Open a URL, stop PUA, then return to the browser | Clock stays usable. On return, the owner finds the original selected tab and the test tabs in their original group. |
 
 ## Launch and shutdown investigation
 
