@@ -1,5 +1,6 @@
 package dev.pua.server;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -56,6 +58,7 @@ final class Displays {
     private static final int IME_POLICY_HIDE = 2;
     private static final int FLAG_NEW_TASK = 0x10000000;
     private static final int FLAG_MULTIPLE_TASK = 0x08000000;
+    private static final String SAMSUNG_BROWSER = "com.sec.android.app.sbrowser";
 
     private Context context;
     private VirtualDisplay agent;
@@ -494,6 +497,8 @@ final class Displays {
             target = "com.android.settings";
         }
         boolean urlOpen = false;
+        boolean browserLink = false;
+        String component = null;
         List<String> shortcut = targets.shortcut(target);
         if (shortcut != null) {
             pkg = shortcut.remove(0);
@@ -511,14 +516,14 @@ final class Displays {
             cmd.add("android.intent.action.VIEW");
             cmd.add("-d");
             cmd.add(target);
-            // Browsers open every link from another app in a new tab, and leave it there. With an application id
-            // they reuse the tab they opened for that app before, so an agent's links take up one tab in all.
+            // Browsers that open VIEW links in regular tabs can use this ID to reuse the caller's tab.
             cmd.add("--es");
             cmd.add("com.android.browser.application_id");
             cmd.add("dev.pua.android");
             // Find out which app takes the link, so the caller can wait for its window.
             String handler = lastLine(exec("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-d", target));
-            if (handler.startsWith("android/")) {
+            boolean chooser = handler.startsWith("android/");
+            if (chooser) {
                 // Several apps take this link (a YouTube link: YouTube and the browser), and the answer names the
                 // system's chooser. Starting the link still goes to the best match, so that is the app to expect.
                 String best = bestHandler(target);
@@ -532,22 +537,15 @@ final class Displays {
                 throw new RpcError("no_app_for_link", "no app on the phone opens this link");
             }
             urlOpen = true;
+            browserLink = !chooser && (target.regionMatches(true, 0, "https://", 0, 8)
+                    || target.regionMatches(true, 0, "http://", 0, 7));
         } else {
-            String component = targets.resolve(target);
+            component = targets.resolve(target);
             pkg = component.substring(0, component.indexOf('/'));
             if (Policy.isBlocked(pkg)) {
                 throw new RpcError("blocked_app", pkg + " is a banking, payment or password app and is blocked for agents. The owner can allow it in pua-android's config");
             }
-            cmd.add("-n");
-            cmd.add(component);
             result.put("component", component).put("package", pkg);
-        }
-        Set<Integer> before = new HashSet<>();
-        if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
-            for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
-            // Ask for a separate task, so the owner's own task of this app stays on their screen.
-            cmd.add("-f");
-            cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
         }
         // An app that was handed to the owner comes back as the same task, with whatever the owner did in it.
         Integer handed = pkg == null ? null : handedOff.remove(pkg);
@@ -564,15 +562,55 @@ final class Displays {
                 }
             }
         }
+        boolean isolatedBrowser = display != 0 && ("com.android.chrome".equals(pkg) || SAMSUNG_BROWSER.equals(pkg))
+                && (browserLink || (component != null && !target.contains("/")));
+        Set<Integer> before = new HashSet<>();
+        String browserStack = null;
+        if (isolatedBrowser) {
+            // The VIEW dispatcher in both browsers can move an existing owner task, even with MULTIPLE_TASK.
+            browserStack = exec("am", "stack", "list");
+            for (int[] t : rootTasks(browserStack)) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
+            if (browserLink && "com.android.chrome".equals(pkg)) {
+                // A second tabbed activity can still select the URL in the owner's Chrome window.
+                // A Custom Tab renders the agent's URL outside the regular tab model.
+                cmd.add("-p");
+                cmd.add(pkg);
+                cmd.add("--esn");
+                cmd.add("android.support.customtabs.extra.SESSION");
+                cmd.add("-f");
+                cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+            } else {
+                if (component == null) component = targets.resolve(pkg);
+                component = browserWindow(cmd, pkg, component, display, browserStack);
+                result.put("component", component);
+            }
+        } else if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
+            for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
+            cmd.add("-f");
+            cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+        }
+        if (component != null) {
+            cmd.add("-n");
+            cmd.add(component);
+        }
         String out = exec(cmd.toArray(new String[0]));
-        if (out.contains("Error")) throw new RpcError("open_failed", out.trim());
         if (!before.isEmpty()) {
             for (int[] t : rootTasks()) {
                 if (t[1] == display && before.contains(t[0])) {
                     borrowed.add(t[0]);
+                    if (isolatedBrowser) {
+                        // A browser build may redirect even an explicit launch back to the owner's window.
+                        boolean wasVisible = Pattern.compile("(?m)^\\s*taskId=" + t[0] + ": .* visible=true\\b")
+                                .matcher(browserStack).find();
+                        moveToMain(t[0], wasVisible);
+                        throw new RpcError("browser_window_unavailable", "The browser reused the owner's window.");
+                    }
                     result.put("movedFromMainScreen", true);
                 }
             }
+        }
+        if (out.startsWith("Error") || out.contains("\nError") || out.contains("Exception occurred while executing")) {
+            throw new RpcError("open_failed", out.trim());
         }
         if (display != 0 && display == agentId()) {
             // The agent asked for this app by name: it is the agent's again, until the owner uses it.
@@ -621,16 +659,65 @@ final class Displays {
 
     // ------------------------------------------------------------------ tasks
 
+    /** Choose a full browser window. Samsung publishes a separate singleTask activity for each window. */
+    private static String browserWindow(List<String> cmd, String pkg, String launcher, int display, String stack) throws RpcError {
+        ComponentName primary = ComponentName.unflattenFromString(launcher);
+        if (primary == null || !pkg.equals(primary.getPackageName())) {
+            throw new RpcError("open_failed", "No launcher activity for " + pkg);
+        }
+        Set<ComponentName> candidates = new LinkedHashSet<>();
+        boolean samsung = SAMSUNG_BROWSER.equals(pkg);
+        if (samsung) {
+            String windows = exec("cmd", "package", "query-activities", "--components", "-a",
+                    SAMSUNG_BROWSER + ".INTENT_NEW_TAB", "-p", pkg);
+            for (String line : windows.split("\n")) {
+                ComponentName c = ComponentName.unflattenFromString(line.trim());
+                if (c != null && pkg.equals(c.getPackageName()) && !c.equals(primary)) candidates.add(c);
+            }
+        }
+        candidates.add(primary);
+        int onDisplay = -1;
+        for (String line : stack.split("\n")) {
+            Matcher root = ROOT_TASK.matcher(line);
+            if (root.find()) {
+                onDisplay = Integer.parseInt(root.group(2));
+                continue;
+            }
+            Matcher task = TASK.matcher(line);
+            if (!task.find() || !pkg.equals(task.group(2))) continue;
+            ComponentName c = ComponentName.unflattenFromString(task.group(2) + "/" + task.group(3));
+            if (!candidates.contains(c)) continue;
+            if (onDisplay == display) {
+                cmd.add("--task");
+                cmd.add(task.group(1));
+                cmd.add("-f");
+                cmd.add(String.valueOf(FLAG_NEW_TASK));
+                return c.flattenToShortString();
+            }
+            if (samsung) candidates.remove(c);
+        }
+        if (onDisplay < 0) throw new RpcError("browser_window_unavailable", "Could not inspect the active browser tasks.");
+        if (candidates.isEmpty()) throw new RpcError("browser_window_unavailable",
+                "All Samsung Internet windows are in use on another display.");
+        cmd.add("-f");
+        cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+        return candidates.iterator().next().flattenToShortString();
+    }
+
     private static final Pattern ROOT_TASK = Pattern.compile("^RootTask id=(\\d+) .*displayId=(\\d+)");
-    private static final Pattern TASK = Pattern.compile("^\\s+taskId=(\\d+): ([^/\\s]+)/");
+    private static final Pattern TASK = Pattern.compile("^\\s+taskId=(\\d+): ([^/\\s]+)/(\\S+)");
     private final List<String> lastTaskPackages = new ArrayList<>();
 
     /** Root tasks as [rootTaskId, displayId, index into lastTaskPackages]. */
     private List<int[]> rootTasks() {
+        return rootTasks(exec("am", "stack", "list"));
+    }
+
+    private List<int[]> rootTasks(String stack) {
         List<int[]> tasks = new ArrayList<>();
         lastTaskPackages.clear();
         int[] current = null;
-        for (String line : exec("am", "stack", "list").split("\n")) {
+        for (String line : stack.split("\n")) {
             Matcher m = ROOT_TASK.matcher(line);
             if (m.find()) {
                 current = new int[] {Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), lastTaskPackages.size()};
