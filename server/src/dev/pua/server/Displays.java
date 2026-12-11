@@ -18,16 +18,22 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.AtomicFile;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -197,8 +203,7 @@ final class Displays {
             for (int[] task : rootTasks()) {
                 if (task[1] != id) continue;
                 String pkg = taskPackage(task);
-                String mode = mutedAudio.remove(pkg);
-                if (mode != null) exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+                unmute(pkg);
                 moveToMain(task[0], true);
                 borrowed.remove(task[0]);
                 handedOff.put(pkg, task[0]);
@@ -238,25 +243,35 @@ final class Displays {
         if (uid != null && playing(uid)) {
             return "Sound from " + pkg + " is not muted, because the owner is playing sound from it";
         }
-        String before = exec("appops", "get", pkg, "PLAY_AUDIO").trim();
-        String mode = "allow";
-        Matcher m = Pattern.compile("PLAY_AUDIO: (\\w+)").matcher(before);
-        if (m.find()) mode = soundMode(m.group(1));
-        // Written down before it is done: a server that dies in between must leave a record, not a silent app.
+        if (audioRecord == null) return "Could not record the original audio setting; sound was left as it was";
+        String mode = audioMode(pkg);
+        if (mode == null) return "Could not read the original audio setting; sound was left as it was";
+        if ("ignore".equals(mode) || "deny".equals(mode)) return null;
         mutedAudio.put(pkg, mode);
-        rememberMuted();
-        exec("appops", "set", pkg, "PLAY_AUDIO", "ignore");
+        if (!rememberMuted()) {
+            mutedAudio.remove(pkg);
+            return "Could not record the original audio setting; sound was left as it was";
+        }
+        if (!setAudioMode(pkg, "ignore")) return "Could not mute audio for " + pkg;
         return null;
     }
 
-    /**
-     * The mode to give an app's sound back with. It is never "default": the phone lets an app play only when the
-     * mode is "allow", and a stored "default" is not that, so an app set back to "default" stays silent, for good
-     * and across restarts. An app that was never touched has no stored mode at all, which counts as "allow".
-     * "ignore" is this server's own mark, left by one that died: what is given back is the sound, not the mute.
-     */
-    static String soundMode(String found) {
-        return "deny".equals(found) || "errored".equals(found) ? found : "allow";
+    private static final Pattern PACKAGE_AUDIO = Pattern.compile("(?m)^PLAY_AUDIO: (allow|ignore|deny|default|foreground)\\b");
+    private static final Pattern DEFAULT_AUDIO = Pattern.compile("(?m)^Default mode: (allow|ignore|deny|default|foreground)\\b");
+
+    private String audioMode(String pkg) {
+        String out = exec("appops", "get", "--user", audioUser, pkg, "PLAY_AUDIO").trim();
+        Matcher mode = PACKAGE_AUDIO.matcher(out);
+        if (mode.find()) return mode.group(1);
+        // No package override. The platform default for PLAY_AUDIO on the tested Galaxy is allow.
+        if ("No operations.".equals(out)) return "allow";
+        mode = DEFAULT_AUDIO.matcher(out);
+        return out.startsWith("No operations.") && mode.find() ? mode.group(1) : null;
+    }
+
+    private boolean setAudioMode(String pkg, String mode) {
+        return exec("appops", "set", "--user", audioUser, pkg, "PLAY_AUDIO", mode).trim().isEmpty()
+                && mode.equals(audioMode(pkg));
     }
 
     /** Set when the agent screen is released for good, so that late mutes are dropped. */
@@ -347,75 +362,75 @@ final class Displays {
     });
 
     private synchronized void unmute(String pkg) {
-        String mode = mutedAudio.remove(pkg);
-        if (mode == null) return;
-        exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+        String original = mutedAudio.get(pkg);
+        if (original == null) return;
+        String current = audioMode(pkg);
+        if (current == null) return;
+        // Only undo PUA's ignore. The owner may have chosen another mode during the session.
+        if ("ignore".equals(current) && !setAudioMode(pkg, original)) return;
+        mutedAudio.remove(pkg);
         rememberMuted();
-        System.out.println("gave " + pkg + " its sound back: the owner is using it");
     }
 
-    /** Where the muted apps are written down, so a server that dies without cleaning up does not leave them muted. */
     private static final String MUTED_FILE = "/data/local/tmp/pua-android-muted";
+    private String audioUser;
+    private AtomicFile audioRecord;
 
-    private void rememberMuted() {
+    /** Persist the original modes before muting, keeping the last complete record across crashes. */
+    private boolean rememberMuted() {
+        if (mutedAudio.isEmpty()) {
+            audioRecord.delete();
+            return true;
+        }
         StringBuilder b = new StringBuilder();
-        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        try (java.io.FileWriter w = new java.io.FileWriter(MUTED_FILE)) {
-            w.write(b.toString());
-        } catch (Throwable t) {
-            System.out.println("could not write " + MUTED_FILE + ": " + t);
+        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
+            b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
+        }
+        FileOutputStream out = null;
+        try {
+            out = audioRecord.startWrite();
+            out.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            audioRecord.finishWrite(out);
+            return true;
+        } catch (IOException e) {
+            if (out != null) audioRecord.failWrite(out);
+            System.out.println("could not save audio settings: " + e);
+            return false;
         }
     }
 
-    /** Gives back the sound of apps that an earlier server muted and did not restore. Called when a server starts. */
-    static void restoreLeftoverMutes() {
-        java.io.File f = new java.io.File(MUTED_FILE);
-        if (!f.exists()) return;
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+    synchronized void restoreLeftoverMutes() {
+        audioUser = exec("am", "get-current-user").trim();
+        if (!audioUser.matches("[0-9]+")) return;
+        String path = "0".equals(audioUser) ? MUTED_FILE : MUTED_FILE + "-" + audioUser;
+        audioRecord = new AtomicFile(new File(path));
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                audioRecord.openRead(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
-                String[] parts = line.trim().split(" ");
-                if (parts.length == 2 && parts[0].matches("[\\w.]+") && parts[1].matches("\\w+")) {
-                    exec("appops", "set", parts[0], "PLAY_AUDIO", soundMode(parts[1]));
-                    System.out.println("restored sound of " + parts[0]);
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length != 2 || !parts[0].matches("[\\w.]+")
+                        || !parts[1].matches("allow|ignore|default|foreground|deny|errored")) {
+                    throw new IOException("invalid saved audio setting");
                 }
+                mutedAudio.put(parts[0], "errored".equals(parts[1]) ? "deny" : parts[1]);
             }
-        } catch (Throwable t) {
-            System.out.println("could not read " + MUTED_FILE + ": " + t);
+        } catch (FileNotFoundException e) {
+            if (!new File(path).exists()) return;
+            audioRecord = null;
+            System.out.println("could not open audio settings: " + e);
+            return;
+        } catch (IOException e) {
+            mutedAudio.clear();
+            audioRecord = null;
+            System.out.println("could not read audio settings: " + e);
+            return;
         }
-        f.delete();
-    }
-
-    /**
-     * Gives back the sound of every app whose sound is switched off by app op, record or no record. Only this
-     * server sets that, so an app found this way was left behind: by a server that was killed, or by a phone that
-     * restarted. The setting survives a restart of the phone, and the owner has no screen that shows it.
-     */
-    static void unmuteEverything() {
-        try {
-            // "default" is as silent as "ignore" (see soundMode), and earlier versions of this server left apps
-            // that way: this is also what repairs a phone they were used on.
-            for (String mode : new String[] {"ignore", "default"}) {
-                for (String line : exec("appops", "query-op", "PLAY_AUDIO", mode).split("\n")) {
-                    String pkg = line.trim();
-                    if (!pkg.matches("[\\w.]+")) continue;
-                    exec("appops", "set", pkg, "PLAY_AUDIO", "allow");
-                    System.out.println("restored sound of " + pkg + " (found as " + mode + ")");
-                }
-            }
-        } catch (Throwable t) {
-            System.out.println("could not look for muted apps: " + t);
-        }
+        restoreAudio();
     }
 
     private synchronized void restoreAudio() {
-        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
-            exec("appops", "set", e.getKey(), "PLAY_AUDIO", e.getValue());
-        }
-        mutedAudio.clear();
-        new java.io.File(MUTED_FILE).delete();
-        // And whatever is muted without being in the list: no app may stay silent after the agent screen is gone.
-        unmuteEverything();
+        for (String pkg : new ArrayList<>(mutedAudio.keySet())) unmute(pkg);
     }
 
     private static String uidOf(String pkg) {

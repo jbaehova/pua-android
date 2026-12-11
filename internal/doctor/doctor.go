@@ -127,13 +127,19 @@ func Run(serial string) (checks []Check, ok bool) {
 	}
 
 	// Other automation tools
-	for _, c := range holderChecks(sh("ps -A -o PID,ARGS")) {
+	processes := sh("ps -A -o PID,ARGS")
+	for _, c := range holderChecks(processes) {
 		add(c)
 	}
 
 	// Accessibility services the owner runs
 	enabled := enabledServices(sh("settings get secure enabled_accessibility_services"))
 	boundBefore := boundServices(sh("dumpsys accessibility | grep -m1 'Bound services'"))
+
+	// A stopped server with saved audio modes will retry them when we connect.
+	if !strings.Contains(processes, "app_process / dev.pua.server") && sh(`u=$(am get-current-user) && f=/data/local/tmp/pua-android-muted && { [ "$u" = 0 ] || f="$f-$u"; } && [ -s "$f" ] && echo pending`) == "pending" {
+		add(Check{Level: "info", Name: "audio recovery", Detail: "PUA has saved audio settings to restore on connection"})
+	}
 
 	// Our server
 	t0 := time.Now()
@@ -163,13 +169,6 @@ func Run(serial string) (checks []Check, ok bool) {
 	if strings.Contains(sh("dumpsys window | grep -m1 isKeyguardShowing="), "isKeyguardShowing=true") {
 		add(Check{Level: "info", Name: "screen lock", Detail: "the phone is locked right now",
 			Fix: "Agents can still read and act on apps. Taps by coordinates, drags, buttons in web pages and typing Korean need it unlocked"})
-	}
-
-	// Apps opened on the agent screen are muted for that time through an app setting that outlives a restart of
-	// the phone and that no screen on the phone shows. Any app still carrying it is silent for the owner.
-	if muted := packageNames(sh("appops query-op PLAY_AUDIO ignore 2>/dev/null; appops query-op PLAY_AUDIO default 2>/dev/null")); len(muted) > 0 {
-		add(Check{Level: "warn", Name: "muted apps", Detail: fmt.Sprintf("%d apps cannot play sound: %s", len(muted), strings.Join(muted, ", ")),
-			Fix: "Run: pua-android stop. It gives every app its sound back"})
 	}
 
 	// Leftovers from earlier sessions
@@ -239,20 +238,6 @@ func installHint(goos string) string {
 	default:
 		return "Install Android platform tools with your package manager, for example: sudo apt install adb"
 	}
-}
-
-// packageNames keeps the lines of a command's output that are package names, one per line, and drops anything
-// else, such as the error text of a phone that does not know the command.
-func packageNames(out string) []string {
-	var names []string
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.ContainsAny(line, " \t:") {
-			continue
-		}
-		names = append(names, line)
-	}
-	return names
 }
 
 func firstLine(s string) string {
