@@ -92,6 +92,7 @@ type stepResult struct {
 // appTips are short notes about apps whose layout hides something agents are often asked for. They are added to
 // what open returns for that app.
 var appTips = map[string]string{
+	"com.android.vending": "in the Korean Play Store, 인기 차트 opens Top charts. 인기 앱/게임 is the free chart. When it is selected, the numbered rows show the ranking.",
 	"com.kakao.talk": "the owner's chat with themself is called My Chatroom (나와의 채팅). Reach it from the Friends tab: the owner's own profile at the top, then My Chatroom.",
 }
 
