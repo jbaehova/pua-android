@@ -1,5 +1,6 @@
 package dev.pua.server;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -17,18 +18,25 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.AtomicFile;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -56,6 +64,7 @@ final class Displays {
     private static final int IME_POLICY_HIDE = 2;
     private static final int FLAG_NEW_TASK = 0x10000000;
     private static final int FLAG_MULTIPLE_TASK = 0x08000000;
+    private static final String SAMSUNG_BROWSER = "com.sec.android.app.sbrowser";
 
     private Context context;
     private VirtualDisplay agent;
@@ -64,7 +73,7 @@ final class Displays {
     private Image latest;
     private final Object frameLock = new Object();
 
-    /** Root tasks that belonged to the main display before an app launch moved them to the agent display. */
+    /** Owner root tasks to return if found on the agent display during shutdown. */
     private final Set<Integer> borrowed = new HashSet<>();
 
     // ------------------------------------------------------------------ agent display
@@ -126,10 +135,8 @@ final class Displays {
         int id = agentId();
         for (int[] task : rootTasks()) {
             if (task[1] != id) continue;
-            if (borrowed.contains(task[0])) moveBackUnderneath(task[0]);
-            else exec("am", "stack", "remove", String.valueOf(task[0]));
+            releaseTask(task[0]);
         }
-        borrowed.clear();
         restoreAudio();
         agent.release();
         agent = null;
@@ -141,10 +148,11 @@ final class Displays {
             for (int[] task : rootTasks()) {
                 if (task[1] != id) continue;
                 left = true;
-                exec("am", "stack", "remove", String.valueOf(task[0]));
+                releaseTask(task[0]);
             }
             if (!left) break;
         }
+        borrowed.clear();
         synchronized (frameLock) {
             if (latest != null) {
                 latest.close();
@@ -156,6 +164,11 @@ final class Displays {
         reader = null;
         readerThread.quitSafely();
         readerThread = null;
+    }
+
+    private void releaseTask(int rootTaskId) {
+        if (borrowed.contains(rootTaskId)) moveBackUnderneath(rootTaskId);
+        else exec("am", "stack", "remove", String.valueOf(rootTaskId));
     }
 
     /**
@@ -194,8 +207,7 @@ final class Displays {
             for (int[] task : rootTasks()) {
                 if (task[1] != id) continue;
                 String pkg = taskPackage(task);
-                String mode = mutedAudio.remove(pkg);
-                if (mode != null) exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+                unmute(pkg);
                 moveToMain(task[0], true);
                 borrowed.remove(task[0]);
                 handedOff.put(pkg, task[0]);
@@ -235,25 +247,35 @@ final class Displays {
         if (uid != null && playing(uid)) {
             return "Sound from " + pkg + " is not muted, because the owner is playing sound from it";
         }
-        String before = exec("appops", "get", pkg, "PLAY_AUDIO").trim();
-        String mode = "allow";
-        Matcher m = Pattern.compile("PLAY_AUDIO: (\\w+)").matcher(before);
-        if (m.find()) mode = soundMode(m.group(1));
-        // Written down before it is done: a server that dies in between must leave a record, not a silent app.
+        if (audioRecord == null) return "Could not record the original audio setting; sound was left as it was";
+        String mode = audioMode(pkg);
+        if (mode == null) return "Could not read the original audio setting; sound was left as it was";
+        if ("ignore".equals(mode) || "deny".equals(mode)) return null;
         mutedAudio.put(pkg, mode);
-        rememberMuted();
-        exec("appops", "set", pkg, "PLAY_AUDIO", "ignore");
+        if (!rememberMuted()) {
+            mutedAudio.remove(pkg);
+            return "Could not record the original audio setting; sound was left as it was";
+        }
+        if (!setAudioMode(pkg, "ignore")) return "Could not mute audio for " + pkg;
         return null;
     }
 
-    /**
-     * The mode to give an app's sound back with. It is never "default": the phone lets an app play only when the
-     * mode is "allow", and a stored "default" is not that, so an app set back to "default" stays silent, for good
-     * and across restarts. An app that was never touched has no stored mode at all, which counts as "allow".
-     * "ignore" is this server's own mark, left by one that died: what is given back is the sound, not the mute.
-     */
-    static String soundMode(String found) {
-        return "deny".equals(found) || "errored".equals(found) ? found : "allow";
+    private static final Pattern PACKAGE_AUDIO = Pattern.compile("(?m)^PLAY_AUDIO: (allow|ignore|deny|default|foreground)\\b");
+    private static final Pattern DEFAULT_AUDIO = Pattern.compile("(?m)^Default mode: (allow|ignore|deny|default|foreground)\\b");
+
+    private String audioMode(String pkg) {
+        String out = exec("appops", "get", "--user", audioUser, pkg, "PLAY_AUDIO").trim();
+        Matcher mode = PACKAGE_AUDIO.matcher(out);
+        if (mode.find()) return mode.group(1);
+        // No package override. The platform default for PLAY_AUDIO on the tested Galaxy is allow.
+        if ("No operations.".equals(out)) return "allow";
+        mode = DEFAULT_AUDIO.matcher(out);
+        return out.startsWith("No operations.") && mode.find() ? mode.group(1) : null;
+    }
+
+    private boolean setAudioMode(String pkg, String mode) {
+        return exec("appops", "set", "--user", audioUser, pkg, "PLAY_AUDIO", mode).trim().isEmpty()
+                && mode.equals(audioMode(pkg));
     }
 
     /** Set when the agent screen is released for good, so that late mutes are dropped. */
@@ -344,75 +366,75 @@ final class Displays {
     });
 
     private synchronized void unmute(String pkg) {
-        String mode = mutedAudio.remove(pkg);
-        if (mode == null) return;
-        exec("appops", "set", pkg, "PLAY_AUDIO", mode);
+        String original = mutedAudio.get(pkg);
+        if (original == null) return;
+        String current = audioMode(pkg);
+        if (current == null) return;
+        // Only undo PUA's ignore. The owner may have chosen another mode during the session.
+        if ("ignore".equals(current) && !setAudioMode(pkg, original)) return;
+        mutedAudio.remove(pkg);
         rememberMuted();
-        System.out.println("gave " + pkg + " its sound back: the owner is using it");
     }
 
-    /** Where the muted apps are written down, so a server that dies without cleaning up does not leave them muted. */
     private static final String MUTED_FILE = "/data/local/tmp/pua-android-muted";
+    private String audioUser;
+    private AtomicFile audioRecord;
 
-    private void rememberMuted() {
+    /** Persist the original modes before muting, keeping the last complete record across crashes. */
+    private boolean rememberMuted() {
+        if (mutedAudio.isEmpty()) {
+            audioRecord.delete();
+            return true;
+        }
         StringBuilder b = new StringBuilder();
-        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        try (java.io.FileWriter w = new java.io.FileWriter(MUTED_FILE)) {
-            w.write(b.toString());
-        } catch (Throwable t) {
-            System.out.println("could not write " + MUTED_FILE + ": " + t);
+        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
+            b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
+        }
+        FileOutputStream out = null;
+        try {
+            out = audioRecord.startWrite();
+            out.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            audioRecord.finishWrite(out);
+            return true;
+        } catch (IOException e) {
+            if (out != null) audioRecord.failWrite(out);
+            System.out.println("could not save audio settings: " + e);
+            return false;
         }
     }
 
-    /** Gives back the sound of apps that an earlier server muted and did not restore. Called when a server starts. */
-    static void restoreLeftoverMutes() {
-        java.io.File f = new java.io.File(MUTED_FILE);
-        if (!f.exists()) return;
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+    synchronized void restoreLeftoverMutes() {
+        audioUser = exec("am", "get-current-user").trim();
+        if (!audioUser.matches("[0-9]+")) return;
+        String path = "0".equals(audioUser) ? MUTED_FILE : MUTED_FILE + "-" + audioUser;
+        audioRecord = new AtomicFile(new File(path));
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                audioRecord.openRead(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
-                String[] parts = line.trim().split(" ");
-                if (parts.length == 2 && parts[0].matches("[\\w.]+") && parts[1].matches("\\w+")) {
-                    exec("appops", "set", parts[0], "PLAY_AUDIO", soundMode(parts[1]));
-                    System.out.println("restored sound of " + parts[0]);
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length != 2 || !parts[0].matches("[\\w.]+")
+                        || !parts[1].matches("allow|ignore|default|foreground|deny|errored")) {
+                    throw new IOException("invalid saved audio setting");
                 }
+                mutedAudio.put(parts[0], "errored".equals(parts[1]) ? "deny" : parts[1]);
             }
-        } catch (Throwable t) {
-            System.out.println("could not read " + MUTED_FILE + ": " + t);
+        } catch (FileNotFoundException e) {
+            if (!new File(path).exists()) return;
+            audioRecord = null;
+            System.out.println("could not open audio settings: " + e);
+            return;
+        } catch (IOException e) {
+            mutedAudio.clear();
+            audioRecord = null;
+            System.out.println("could not read audio settings: " + e);
+            return;
         }
-        f.delete();
-    }
-
-    /**
-     * Gives back the sound of every app whose sound is switched off by app op, record or no record. Only this
-     * server sets that, so an app found this way was left behind: by a server that was killed, or by a phone that
-     * restarted. The setting survives a restart of the phone, and the owner has no screen that shows it.
-     */
-    static void unmuteEverything() {
-        try {
-            // "default" is as silent as "ignore" (see soundMode), and earlier versions of this server left apps
-            // that way: this is also what repairs a phone they were used on.
-            for (String mode : new String[] {"ignore", "default"}) {
-                for (String line : exec("appops", "query-op", "PLAY_AUDIO", mode).split("\n")) {
-                    String pkg = line.trim();
-                    if (!pkg.matches("[\\w.]+")) continue;
-                    exec("appops", "set", pkg, "PLAY_AUDIO", "allow");
-                    System.out.println("restored sound of " + pkg + " (found as " + mode + ")");
-                }
-            }
-        } catch (Throwable t) {
-            System.out.println("could not look for muted apps: " + t);
-        }
+        restoreAudio();
     }
 
     private synchronized void restoreAudio() {
-        for (java.util.Map.Entry<String, String> e : mutedAudio.entrySet()) {
-            exec("appops", "set", e.getKey(), "PLAY_AUDIO", e.getValue());
-        }
-        mutedAudio.clear();
-        new java.io.File(MUTED_FILE).delete();
-        // And whatever is muted without being in the list: no app may stay silent after the agent screen is gone.
-        unmuteEverything();
+        for (String pkg : new ArrayList<>(mutedAudio.keySet())) unmute(pkg);
     }
 
     private static String uidOf(String pkg) {
@@ -494,6 +516,8 @@ final class Displays {
             target = "com.android.settings";
         }
         boolean urlOpen = false;
+        boolean browserLink = false;
+        String component = null;
         List<String> shortcut = targets.shortcut(target);
         if (shortcut != null) {
             pkg = shortcut.remove(0);
@@ -511,14 +535,14 @@ final class Displays {
             cmd.add("android.intent.action.VIEW");
             cmd.add("-d");
             cmd.add(target);
-            // Browsers open every link from another app in a new tab, and leave it there. With an application id
-            // they reuse the tab they opened for that app before, so an agent's links take up one tab in all.
+            // Browsers that open VIEW links in regular tabs can use this ID to reuse the caller's tab.
             cmd.add("--es");
             cmd.add("com.android.browser.application_id");
             cmd.add("dev.pua.android");
             // Find out which app takes the link, so the caller can wait for its window.
             String handler = lastLine(exec("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-d", target));
-            if (handler.startsWith("android/")) {
+            boolean chooser = handler.startsWith("android/");
+            if (chooser) {
                 // Several apps take this link (a YouTube link: YouTube and the browser), and the answer names the
                 // system's chooser. Starting the link still goes to the best match, so that is the app to expect.
                 String best = bestHandler(target);
@@ -532,22 +556,15 @@ final class Displays {
                 throw new RpcError("no_app_for_link", "no app on the phone opens this link");
             }
             urlOpen = true;
+            browserLink = !chooser && (target.regionMatches(true, 0, "https://", 0, 8)
+                    || target.regionMatches(true, 0, "http://", 0, 7));
         } else {
-            String component = targets.resolve(target);
+            component = targets.resolve(target);
             pkg = component.substring(0, component.indexOf('/'));
             if (Policy.isBlocked(pkg)) {
                 throw new RpcError("blocked_app", pkg + " is a banking, payment or password app and is blocked for agents. The owner can allow it in pua-android's config");
             }
-            cmd.add("-n");
-            cmd.add(component);
             result.put("component", component).put("package", pkg);
-        }
-        Set<Integer> before = new HashSet<>();
-        if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
-            for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
-            // Ask for a separate task, so the owner's own task of this app stays on their screen.
-            cmd.add("-f");
-            cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
         }
         // An app that was handed to the owner comes back as the same task, with whatever the owner did in it.
         Integer handed = pkg == null ? null : handedOff.remove(pkg);
@@ -564,15 +581,60 @@ final class Displays {
                 }
             }
         }
+        boolean isolatedBrowser = display != 0 && ("com.android.chrome".equals(pkg) || SAMSUNG_BROWSER.equals(pkg))
+                && (browserLink || (component != null && !target.contains("/")));
+        Set<Integer> before = new HashSet<>();
+        String browserStack = null;
+        if (isolatedBrowser) {
+            // The VIEW dispatcher in both browsers can move an existing owner task, even with MULTIPLE_TASK.
+            browserStack = exec("am", "stack", "list");
+            for (int[] t : rootTasks(browserStack)) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
+            if (browserLink && "com.android.chrome".equals(pkg)) {
+                // A later browser action can reparent an owner task after the launch check has finished.
+                borrowed.addAll(before);
+                // A second tabbed activity can still select the URL in the owner's Chrome window.
+                // A Custom Tab renders the agent's URL outside the regular tab model.
+                cmd.add("-p");
+                cmd.add(pkg);
+                cmd.add("--esn");
+                cmd.add("android.support.customtabs.extra.SESSION");
+                cmd.add("--ei");
+                cmd.add("android.support.customtabs.extra.TITLE_VISIBILITY");
+                cmd.add("1"); // CustomTabsIntent.SHOW_PAGE_TITLE
+                cmd.add("-f");
+                cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+            } else {
+                if (component == null) component = targets.resolve(pkg);
+                component = browserWindow(cmd, pkg, component, display, browserStack);
+                result.put("component", component);
+            }
+        } else if (display != 0 && pkg != null && shortcut == null && !urlOpen) {
+            for (int[] t : rootTasks()) if (t[1] == 0 && pkg.equals(taskPackage(t))) before.add(t[0]);
+            cmd.add("-f");
+            cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+        }
+        if (component != null) {
+            cmd.add("-n");
+            cmd.add(component);
+        }
         String out = exec(cmd.toArray(new String[0]));
-        if (out.contains("Error")) throw new RpcError("open_failed", out.trim());
         if (!before.isEmpty()) {
             for (int[] t : rootTasks()) {
                 if (t[1] == display && before.contains(t[0])) {
                     borrowed.add(t[0]);
+                    if (isolatedBrowser) {
+                        // A browser build may redirect even an explicit launch back to the owner's window.
+                        boolean wasVisible = Pattern.compile("(?m)^\\s*taskId=" + t[0] + ": .* visible=true\\b")
+                                .matcher(browserStack).find();
+                        moveToMain(t[0], wasVisible);
+                        throw new RpcError("browser_window_unavailable", "The browser reused the owner's window.");
+                    }
                     result.put("movedFromMainScreen", true);
                 }
             }
+        }
+        if (out.startsWith("Error") || out.contains("\nError") || out.contains("Exception occurred while executing")) {
+            throw new RpcError("open_failed", out.trim());
         }
         if (display != 0 && display == agentId()) {
             // The agent asked for this app by name: it is the agent's again, until the owner uses it.
@@ -621,16 +683,65 @@ final class Displays {
 
     // ------------------------------------------------------------------ tasks
 
+    /** Choose a full browser window. Samsung publishes a separate singleTask activity for each window. */
+    private static String browserWindow(List<String> cmd, String pkg, String launcher, int display, String stack) throws RpcError {
+        ComponentName primary = ComponentName.unflattenFromString(launcher);
+        if (primary == null || !pkg.equals(primary.getPackageName())) {
+            throw new RpcError("open_failed", "No launcher activity for " + pkg);
+        }
+        Set<ComponentName> candidates = new LinkedHashSet<>();
+        boolean samsung = SAMSUNG_BROWSER.equals(pkg);
+        if (samsung) {
+            String windows = exec("cmd", "package", "query-activities", "--components", "-a",
+                    SAMSUNG_BROWSER + ".INTENT_NEW_TAB", "-p", pkg);
+            for (String line : windows.split("\n")) {
+                ComponentName c = ComponentName.unflattenFromString(line.trim());
+                if (c != null && pkg.equals(c.getPackageName()) && !c.equals(primary)) candidates.add(c);
+            }
+        }
+        candidates.add(primary);
+        int onDisplay = -1;
+        for (String line : stack.split("\n")) {
+            Matcher root = ROOT_TASK.matcher(line);
+            if (root.find()) {
+                onDisplay = Integer.parseInt(root.group(2));
+                continue;
+            }
+            Matcher task = TASK.matcher(line);
+            if (!task.find() || !pkg.equals(task.group(2))) continue;
+            ComponentName c = ComponentName.unflattenFromString(task.group(2) + "/" + task.group(3));
+            if (!candidates.contains(c)) continue;
+            if (onDisplay == display) {
+                cmd.add("--task");
+                cmd.add(task.group(1));
+                cmd.add("-f");
+                cmd.add(String.valueOf(FLAG_NEW_TASK));
+                return c.flattenToShortString();
+            }
+            if (samsung) candidates.remove(c);
+        }
+        if (onDisplay < 0) throw new RpcError("browser_window_unavailable", "Could not inspect the active browser tasks.");
+        if (candidates.isEmpty()) throw new RpcError("browser_window_unavailable",
+                "All Samsung Internet windows are in use on another display.");
+        cmd.add("-f");
+        cmd.add(String.valueOf(FLAG_NEW_TASK | FLAG_MULTIPLE_TASK));
+        return candidates.iterator().next().flattenToShortString();
+    }
+
     private static final Pattern ROOT_TASK = Pattern.compile("^RootTask id=(\\d+) .*displayId=(\\d+)");
-    private static final Pattern TASK = Pattern.compile("^\\s+taskId=(\\d+): ([^/\\s]+)/");
+    private static final Pattern TASK = Pattern.compile("^\\s+taskId=(\\d+): ([^/\\s]+)/(\\S+)");
     private final List<String> lastTaskPackages = new ArrayList<>();
 
     /** Root tasks as [rootTaskId, displayId, index into lastTaskPackages]. */
     private List<int[]> rootTasks() {
+        return rootTasks(exec("am", "stack", "list"));
+    }
+
+    private List<int[]> rootTasks(String stack) {
         List<int[]> tasks = new ArrayList<>();
         lastTaskPackages.clear();
         int[] current = null;
-        for (String line : exec("am", "stack", "list").split("\n")) {
+        for (String line : stack.split("\n")) {
             Matcher m = ROOT_TASK.matcher(line);
             if (m.find()) {
                 current = new int[] {Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), lastTaskPackages.size()};

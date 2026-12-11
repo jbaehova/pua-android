@@ -828,7 +828,11 @@ final class Automation {
     String click(int ref, boolean longClick) throws Exception {
         AccessibilityNodeInfo n = node(ref);
         AccessibilityNodeInfo target = n;
-        while (target != null && !(longClick ? target.isLongClickable() : target.isClickable())) target = target.getParent();
+        while (target != null) {
+            Guard.checkBrowserMenuItem(displayOf(ref), target);
+            if (longClick ? target.isLongClickable() : target.isClickable()) break;
+            target = target.getParent();
+        }
         AccessibilityNodeInfo checked = target != null ? target : n;
         Policy.checkTap(str(checked.getPackageName()), Guard.labelOf(checked, n), Guard.windowTexts(checked));
         Rect r = new Rect();

@@ -92,7 +92,8 @@ type stepResult struct {
 // appTips are short notes about apps whose layout hides something agents are often asked for. They are added to
 // what open returns for that app.
 var appTips = map[string]string{
-	"com.kakao.talk": "the owner's chat with themself is called My Chatroom (나와의 채팅). Reach it from the Friends tab: the owner's own profile at the top, then My Chatroom.",
+	"com.android.vending": "in the Korean Play Store, 인기 차트 opens Top charts. 인기 앱/게임 is the free chart. When it is selected, the numbered rows show the ranking.",
+	"com.kakao.talk":      "the owner's chat with themself is called My Chatroom (나와의 채팅). Reach it from the Friends tab: the owner's own profile at the top, then My Chatroom.",
 }
 
 // screenshotWidth is the width screenshots are scaled to. PUA_ANDROID_SHOT_WIDTH overrides it for experiments.
@@ -202,20 +203,26 @@ func (s *Session) Observe(display string, screenshot bool) (Result, error) {
 	}
 	result := Result{Text: text}
 	if screenshot {
-		shot, err := s.shot(display)
-		var pe *phone.Error
-		if errors.As(err, &pe) && pe.Code == "blocked_app" {
-			// The elements of a blocked app are left out of a read, and its picture is too.
-			result.Text += "\n(No screenshot: " + pe.Message + ".)"
-			return result, nil
-		}
-		if err != nil {
-			return Result{}, err
-		}
-		result.Image = shot.jpeg
-		result.Text += fmt.Sprintf("\n(Screenshot %dx%d; the screen is %dx%d. To act on something you see only in the screenshot, use gesture with its screenshot coordinates and fromScreenshot: true.)",
-			shot.Width, shot.Height, shot.ScreenWidth, shot.ScreenHeight)
+		return s.WithScreenshot(result, display)
 	}
+	return result, nil
+}
+
+// WithScreenshot attaches the current image of the requested display to an existing result.
+func (s *Session) WithScreenshot(result Result, display string) (Result, error) {
+	shot, err := s.shot(display)
+	var pe *phone.Error
+	if errors.As(err, &pe) && pe.Code == "blocked_app" {
+		// The elements of a blocked app are left out of a read, and its picture is too.
+		result.Text += "\n(No screenshot: " + pe.Message + ".)"
+		return result, nil
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	result.Image = shot.jpeg
+	result.Text += fmt.Sprintf("\n(Screenshot %dx%d; the screen is %dx%d. To act on something you see only in the screenshot, use gesture with its screenshot coordinates and fromScreenshot: true.)",
+		shot.Width, shot.Height, shot.ScreenWidth, shot.ScreenHeight)
 	return result, nil
 }
 

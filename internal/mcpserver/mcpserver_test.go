@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,11 @@ func (f *fakeSession) Observe(display string, screenshot bool) (session.Result, 
 		return f.answer("observe " + display + " screenshot")
 	}
 	return f.answer("observe " + display)
+}
+func (f *fakeSession) WithScreenshot(r session.Result, display string) (session.Result, error) {
+	_, err := f.answer("screenshot " + display)
+	r.Image = []byte("test image")
+	return r, err
 }
 func (f *fakeSession) ObservePages(display string, more int) (session.Result, error) {
 	return f.answer("observe pages")
@@ -139,6 +145,25 @@ func text(t *testing.T, res *mcp.CallToolResult) string {
 		t.Fatalf("first content is %T, want text", res.Content[0])
 	}
 	return tc.Text
+}
+
+func TestAdvertisedSettingsPagesMatchPhoneCatalog(t *testing.T) {
+	source, err := os.ReadFile("../../server/src/dev/pua/server/Targets.java")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, found := strings.Cut(string(source), "String[][] SETTINGS_PAGES = {")
+	if !found {
+		t.Fatal("settings page table not found in Targets.java")
+	}
+	table, _, _ = strings.Cut(table, "};")
+	var names []string
+	for _, row := range regexp.MustCompile(`\{\s*"([^"]+)"\s*,`).FindAllStringSubmatch(table, -1) {
+		names = append(names, row[1])
+	}
+	if got := strings.Join(names, ", "); got != settingsPageNames {
+		t.Fatalf("open advertises %q, phone catalog has %q", settingsPageNames, got)
+	}
 }
 
 func TestListTools(t *testing.T) {
@@ -512,5 +537,64 @@ func TestStdio(t *testing.T) {
 	}
 	if cmd.ProcessState == nil || !cmd.ProcessState.Success() {
 		t.Errorf("the server did not exit cleanly after stdin closed: %v\n%s", cmd.ProcessState, stderr.String())
+	}
+}
+
+func TestActionScreenshot(t *testing.T) {
+	for _, tc := range []struct {
+		tool, args, call, display string
+	}{
+		{"open", `{"app":"Maps","screenshot":true}`, "open Maps agent", "agent"},
+		{"gesture", `{"type":"tap","x":12,"y":10,"display":"main","screenshot":true}`, "gesture tap", "main"},
+		{"batch", `{"steps":[{"do":"press","key":"back"}],"screenshot":true}`, "batch agent", "agent"},
+		{"act", `{"action":"tap","ref":"@e1","screenshot":true}`, "act|@e1||tap||agent", "agent"},
+		{"press", `{"key":"back","screenshot":true}`, "key back agent", "agent"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			hn := newHarness(t)
+			r := hn.call(t, tc.tool, json.RawMessage(tc.args))
+			if r.IsError || text(t, r) != "ok "+tc.call || len(r.Content) != 2 {
+				t.Fatalf("unexpected action result: %v", r)
+			}
+			im, ok := r.Content[1].(*mcp.ImageContent)
+			if !ok || im.MIMEType != "image/jpeg" || string(im.Data) != "test image" {
+				t.Fatalf("unexpected image: %v", im)
+			}
+			if got := hn.sessions[0].calls; !reflect.DeepEqual(got, []string{tc.call, "screenshot " + tc.display}) {
+				t.Fatalf("calls = %v", got)
+			}
+		})
+	}
+}
+
+func TestActionScreenshotIsOptIn(t *testing.T) {
+	hn := newHarness(t)
+	r := hn.call(t, "press", map[string]any{"key": "back"})
+	if r.IsError || len(r.Content) != 1 {
+		t.Fatalf("unexpected result: %v", r)
+	}
+	if calls := hn.sessions[0].calls; !reflect.DeepEqual(calls, []string{"key back agent"}) {
+		t.Fatalf("calls = %v", calls)
+	}
+}
+
+func TestScreenshotFailureDoesNotRepeatAction(t *testing.T) {
+	hn := newHarness(t)
+	hn.next = func(f *fakeSession) { f.errs = []error{nil, &phone.Error{Code: "disconnected", Message: "lost"}} }
+	r := hn.call(t, "press", map[string]any{"key": "back", "screenshot": true})
+	if r.IsError || !strings.Contains(text(t, r), "ok key back agent") || !strings.Contains(text(t, r), "No screenshot") || len(r.Content) != 1 {
+		t.Fatalf("unexpected result: %v", r)
+	}
+	if hn.connects != 1 || !reflect.DeepEqual(hn.sessions[0].calls, []string{"key back agent", "screenshot agent"}) {
+		t.Fatalf("connects %d, calls %v", hn.connects, hn.sessions[0].calls)
+	}
+}
+
+func TestFailedActionDoesNotCaptureScreenshot(t *testing.T) {
+	hn := newHarness(t)
+	hn.next = func(f *fakeSession) { f.errs = []error{errors.New("blocked")} }
+	r := hn.call(t, "press", map[string]any{"key": "back", "screenshot": true})
+	if !r.IsError || len(r.Content) != 1 || len(hn.sessions[0].calls) != 1 {
+		t.Fatalf("unexpected result %v, calls %v", r, hn.sessions[0].calls)
 	}
 }

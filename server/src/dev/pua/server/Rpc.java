@@ -687,7 +687,9 @@ final class Rpc {
         if (code == KeyEvent.KEYCODE_APP_SWITCH && d != 0) {
             throw new RpcError("no_recents", "recent apps are only on the main screen");
         }
-        if (code == KeyEvent.KEYCODE_ENTER) automation.guard.checkEnter(d);
+        if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE) {
+            automation.guard.checkActivationKey(d, code == KeyEvent.KEYCODE_ENTER);
+        }
         Done done = new Done(d, automation.events.now());
         try {
             automation.input.key(code, d);
@@ -794,12 +796,17 @@ final class Rpc {
     private static String toMethod(JSONObject step) throws Exception {
         String what = step.optString("do", "");
         switch (what) {
+            case "scroll_down":
+            case "scroll_up":
+                if (step.optString("ref").isEmpty() && step.optString("label").isEmpty()) {
+                    step.put("direction", "scroll_up".equals(what) ? "up" : "down");
+                    return "scroll";
+                }
+                // Fall through: a targeted scroll acts on the named element.
             case "tap":
             case "long_press":
             case "type":
             case "set_text":
-            case "scroll_down":
-            case "scroll_up":
                 step.put("action", what);
                 boolean typing = "type".equals(what) || "set_text".equals(what);
                 if (!step.has("ref") && !step.has("label") && !typing) throw new RpcError("bad_step", what + " needs ref or label");

@@ -37,8 +37,24 @@ if adb shell dumpsys window 2> /dev/null | grep -q 'isKeyguardShowing=true'; the
   exit 2
 fi
 
+audio_restrictions() {
+  for mode in ignore default deny foreground; do
+    adb shell cmd appops query-op PLAY_AUDIO "$mode" | tr -d '\r' | sort | sed "s/^/$mode /" || return 1
+  done
+}
+check_audio() {
+  local actual
+  if actual=$(audio_restrictions) && [[ "$actual" == "$audio_before" ]]; then
+    check "$1" restored '^restored$'
+  else
+    check "$1" changed '^restored$'
+  fi
+}
+audio_before=$(audio_restrictions) || { echo "Could not read the initial audio settings" >&2; exit 1; }
 owner_before=$(focus)
 media_before=$(media)
+p rpc hello >/dev/null || { echo "Could not start PUA" >&2; exit 1; }
+check_audio "starting PUA preserves existing audio settings"
 
 # Two agents on one phone: the one that finishes first leaves the server and the agent screen to the other.
 if [[ -d "$ROOT/bench/node_modules/@modelcontextprotocol" ]] && command -v node > /dev/null; then
@@ -100,6 +116,7 @@ check "a batch stops before its first task on a locked phone" "$out" '^stopped b
 # Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
 # Settings' first page has several rows with "and" in their names: none of them may be picked for that word.
 p open Settings > /dev/null
+check "a batch can scroll the screen both ways without an element" "$(p batch '[{"do":"scroll_down"},{"do":"scroll_up"}]')" 'Ran 2 steps'
 check "a label that several elements contain is not guessed" "$(p tap and)" 'nothing is labeled exactly "and", and [0-9]+ elements contain it'
 check "nor is the one element that only contains it" "$(p tap Connected)" 'The only element containing it is "Connected devices" \(@e[0-9]+\)'
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
@@ -195,17 +212,31 @@ p scroll down > /dev/null; p scroll down > /dev/null; p scroll up > /dev/null
 check "scrolling leaves the time pickers alone" "$(p observe | grep -oE 'input "[0-9]+, (Hour|Minute)"' | tr '\n' ' ')" "^${time_before}\$"
 p tap Cancel > /dev/null
 
+# Use the regular browser for this page. Opening an HTTPS URL directly opens a Custom Tab
+# whose shorter menu cannot exercise scrolling a menu over a scrollable page.
+chrome=$(p open com.android.chrome)
+address=$(ref 'input .*([Ss]earch|URL)' <<< "$chrome")
+menu_before=; menu_after=; scrolled=
+if [[ -n "$address" ]] && p tap "$address" > /dev/null &&
+   address=$(p observe | ref 'input .*focused') &&
+   p set-text "$address" 'https://en.wikipedia.org/wiki/Seoul#pua-menu-scroll' > /dev/null &&
+   p key enter > /dev/null &&
+   page=$(p wait 'Seoul - Wikipedia' --timeout 8000) && [[ "$page" == '"Seoul - Wikipedia" appeared '* ]] &&
+   p tap 'Customize and control Google Chrome' > /dev/null; then
+  menu_before=$(p observe)
+  scrolled=$(p scroll down)
+  menu_after=$(p observe)
+  p key back > /dev/null
+fi
+check "a screen scroll moves the menu on top, not the page behind it" \
+  "$(grep -c 'group "New tab"' <<< "$menu_before") $(grep -c '^Did scroll' <<< "$scrolled") $(grep -c 'app_menu_list' <<< "$menu_after") $(grep -c 'group "New tab"' <<< "$menu_after")" '^1 1 1 0$'
+
 # Web: text joined into lines, a link followed by touch, back, scrolling.
 web=$(p open 'https://en.wikipedia.org/wiki/Seoul')
 check "web headings are named" "$web" 'heading "Seoul"'
 check "web text carries its links inline" "$web" 'text ".*\{@e[0-9]+ capital\}'
 check "web link is followed" "$(p tap capital; p wait 'Capital city' --timeout 5000)" 'Capital city'
 check "back to the first page" "$(p key back; p wait 'Seoul - Wikipedia' --timeout 5000; p observe | head -1)" 'Seoul - Wikipedia'
-# A menu over the page: both can scroll, and the one on top is the one a screen scroll moves.
-p tap 'Customize and control Google Chrome' > /dev/null
-out=$(p scroll down)
-check "a screen scroll moves the menu on top, not the page behind it" "$(grep -c 'app_menu_list' <<< "$out") $(grep -c 'group "New tab"' <<< "$out")" '^1 0$'
-p key back > /dev/null
 check "web page scrolls" "$(p scroll down)" 'Did scroll'
 # Scrolling up at the top must not drag the page down, which reloads it ("pull to refresh").
 p scroll up > /dev/null
@@ -290,8 +321,7 @@ done
 
 # Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
-# An app that was opened here must be able to play sound again. A stored "default" is as silent as "ignore".
-check "no app is left unable to play sound" "[$(adb shell 'appops query-op PLAY_AUDIO ignore; appops query-op PLAY_AUDIO default' | tr -d '\r' | tr '\n' ' ')]" '^\[ *\]$'
+check_audio "stopping PUA restores the original audio settings"
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'
 check "the owner's screen kept its app" "$(focus)" "^$(sed 's/[][\\.*^$(){}+?|/]/\\&/g' <<< "$owner_before")\$"
 

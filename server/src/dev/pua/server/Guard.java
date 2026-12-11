@@ -126,8 +126,18 @@ final class Guard {
         }
     }
 
-    /** Enter can send in messaging apps, so it gets the same check as a Send button. */
-    void checkEnter(int display) throws RpcError {
+    // Chrome's Custom Tab menu can move the owner's regular Chrome task to this display.
+    // The native row ID is the same across languages. Page text never determines this check.
+    static void checkBrowserMenuItem(int display, AccessibilityNodeInfo n) throws RpcError {
+        if (display > 0 && "com.android.chrome:id/open_in_browser_id".equals(n.getViewIdResourceName())
+                && "com.android.chrome".equals(str(n.getPackageName()))) {
+            throw new RpcError("browser_window_unavailable", "Open Chrome by name for a separate browser window. "
+                    + "Opening this menu item could move the owner's Chrome window.");
+        }
+    }
+
+    /** Enter or Space can activate a focused menu item. Enter can also send in messaging apps. */
+    void checkActivationKey(int display, boolean enter) throws RpcError {
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         List<AccessibilityWindowInfo> windows = all.get(display < 0 ? 0 : display);
         if (windows == null) return;
@@ -135,7 +145,12 @@ final class Guard {
             if (!w.isFocused() && !w.isActive()) continue;
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null) continue;
-            Policy.checkTap(str(root.getPackageName()), "Send", windowTexts(root));
+            if (display > 0 && "com.android.chrome".equals(str(root.getPackageName()))) {
+                for (AccessibilityNodeInfo n = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT); n != null; n = n.getParent()) {
+                    checkBrowserMenuItem(display, n);
+                }
+            }
+            if (enter) Policy.checkTap(str(root.getPackageName()), "Send", windowTexts(root));
             return;
         }
     }
@@ -158,6 +173,7 @@ final class Guard {
             String pkg = str(root.getPackageName());
             java.util.Set<String> texts = windowTexts(root);
             for (AccessibilityNodeInfo n : under) {
+                checkBrowserMenuItem(display, n);
                 boolean labeled = nonEmpty(n.getText()) || nonEmpty(n.getContentDescription());
                 if (!n.isClickable() && !n.isLongClickable() && !labeled) continue;
                 Policy.checkTap(pkg, labelOf(n, n), texts);
