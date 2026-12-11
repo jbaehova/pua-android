@@ -100,6 +100,7 @@ check "a batch stops before its first task on a locked phone" "$out" '^stopped b
 # Settings: a direct page, a label found by scrolling, back, and what is said about a page that does not exist.
 # Settings' first page has several rows with "and" in their names: none of them may be picked for that word.
 p open Settings > /dev/null
+check "a batch can scroll the screen both ways without an element" "$(p batch '[{"do":"scroll_down"},{"do":"scroll_up"}]')" 'Ran 2 steps'
 check "a label that several elements contain is not guessed" "$(p tap and)" 'nothing is labeled exactly "and", and [0-9]+ elements contain it'
 check "nor is the one element that only contains it" "$(p tap Connected)" 'The only element containing it is "Connected devices" \(@e[0-9]+\)'
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
