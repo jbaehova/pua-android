@@ -25,8 +25,22 @@ This run reproduced the foreground interruption. It did not reproduce deletion o
 | Samsung Clock | Open Clock and switch tabs on both displays | Each display showed its own selected tab. After an owner input, another agent tap changed only the agent tab. |
 | Samsung Calculator | Open Calculator by package | Each display showed a separate Calculator task. This check covered launch only. |
 
-## What to verify next
+## v0.1.32 retest on the same phone
+
+Five conditions were run once each. Android task IDs identified whether the owner's existing Chrome task stayed on the default display or moved to the agent display. For the Clock and home-screen tests, Chrome had already been opened and was in the background.
+
+| Owner screen | PUA launch sequence | Result |
+| --- | --- | --- |
+| Chrome | Open Chrome by package | A separate Chrome task opened on the agent display. The original task stayed on the owner display through shutdown. |
+| Chrome | Open a Google search URL, then a second test URL | The first URL moved the original task to the agent display. The second URL used that same task. After stop, Chrome did not return to the owner screen. |
+| Samsung Clock | Open a Google search URL | Clock stayed visible. The background Chrome task moved to the agent display. Its original task ID disappeared from the activity list after stop. |
+| Home screen | Open an ordinary test-page URL | Home stayed visible. The background Chrome task moved to the agent display and its original task ID disappeared after stop. |
+| Chrome | Open Chrome by package, then open a Google search URL | The package launch created a separate task. The subsequent URL launch still moved the owner's original Chrome task to the agent display. |
+
+After the foreground URL trial, neither synthetic tab was listed by Chrome's debugging endpoint, and the group could not be verified on the first reopen. Both tabs were visible again later, and the final Chrome UI check confirmed they still belonged to the same group. The observed loss of the foreground task did not establish permanent tab deletion.
+
+## Launch and shutdown investigation
 
 In v0.1.31, an ordinary package launch records the app's existing tasks on the owner display and requests a separate task with `NEW_TASK | MULTIPLE_TASK`. PUA can then recognize a task that Android moved from the owner display. Direct URL launches send an `ACTION_VIEW` intent with a browser application ID and skip that block. During shutdown, PUA moves recognized owner tasks back and requests removal of the other tasks on its display. The test did not trace which root task took which shutdown branch. [Launch and task tracking](https://github.com/jbaehova/pua-android/blob/v0.1.31/server/src/dev/pua/server/Displays.java#L511-L580) · [Shutdown](https://github.com/jbaehova/pua-android/blob/v0.1.31/server/src/dev/pua/server/Displays.java#L119-L139)
 
-Repeat both launch paths from the same synthetic group with Chrome foregrounded. Track the owner's original root task and display before launch, during navigation and at shutdown, including whether PUA records it as borrowed. Check that the owner can continue using the same tab during the search, that it remains visible after stop without a manual reopen, and that the test tabs retain their group membership.
+The v0.1.32 task IDs confirm the display move. The remaining check is whether PUA records that task as borrowed and which shutdown branch handles it. A fix should let the owner continue using the same tab during an agent URL launch, keep it visible through shutdown, and preserve the group when the owner later returns to a background Chrome session.
