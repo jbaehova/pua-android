@@ -61,6 +61,19 @@ Run the following checks once with Chrome as the default and again with Samsung 
 | Owner is reading a test tab | Open the browser by package, then open the URL in the same session | The URL step preserves the owner's foreground task just as the package step does. |
 | Browser is in the background behind Clock | Open a URL, stop PUA, then return to the browser | Clock stays usable. On return, the owner finds the original selected tab and the test tabs in their original group. |
 
+### Local fix verification on Galaxy S26+
+
+The Windows development build based on v0.1.32 used a separate full browser window for the agent. Each browser was tested as the default. Android task IDs identified the windows, the agent read a unique Google search query, and scroll events from a local test page verified that input still reached the owner's selected tab.
+
+| Check | Chrome | Samsung Internet |
+| --- | --- | --- |
+| Open the browser by package while the owner reads a tab | Separate task. Owner scrolled during the run and after stop. | Separate task. The first scroll probe was inconclusive. A fresh-page repeat registered both scrolls. |
+| Open a search URL directly, then a second URL | Agent read the query and reused its task. Owner could still scroll. | Same result. |
+| Open the package, then a URL in the same session | URL stayed in the agent task. Owner retained the selected tab through stop. | Same result. |
+| Start behind Clock and return after stop | Clock stayed in front. Original browser task, selected tab and two-tab group verified. | Same result, including both test tabs in the original named group. |
+
+The default browser and the monitored audio and screen settings were restored after testing. To repeat the task-ID regression check, foreground the selected default browser on a connected test phone and run `bash bench/smoke-browser.sh path/to/pua-android` with the newly built CLI. Run it for each default browser.
+
 ## Launch and shutdown investigation
 
 In v0.1.31, an ordinary package launch records the app's existing tasks on the owner display and requests a separate task with `NEW_TASK | MULTIPLE_TASK`. PUA can then recognize a task that Android moved from the owner display. Direct URL launches send an `ACTION_VIEW` intent with a browser application ID and skip that block. During shutdown, PUA moves recognized owner tasks back and requests removal of the other tasks on its display. The test did not trace which root task took which shutdown branch. [Launch and task tracking](https://github.com/jbaehova/pua-android/blob/v0.1.31/server/src/dev/pua/server/Displays.java#L511-L580) · [Shutdown](https://github.com/jbaehova/pua-android/blob/v0.1.31/server/src/dev/pua/server/Displays.java#L119-L139)
