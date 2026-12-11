@@ -37,8 +37,24 @@ if adb shell dumpsys window 2> /dev/null | grep -q 'isKeyguardShowing=true'; the
   exit 2
 fi
 
+audio_restrictions() {
+  for mode in ignore default deny foreground; do
+    adb shell cmd appops query-op PLAY_AUDIO "$mode" | tr -d '\r' | sort | sed "s/^/$mode /" || return 1
+  done
+}
+check_audio() {
+  local actual
+  if actual=$(audio_restrictions) && [[ "$actual" == "$audio_before" ]]; then
+    check "$1" restored '^restored$'
+  else
+    check "$1" changed '^restored$'
+  fi
+}
+audio_before=$(audio_restrictions) || { echo "Could not read the initial audio settings" >&2; exit 1; }
 owner_before=$(focus)
 media_before=$(media)
+p rpc hello >/dev/null || { echo "Could not start PUA" >&2; exit 1; }
+check_audio "starting PUA preserves existing audio settings"
 
 # Two agents on one phone: the one that finishes first leaves the server and the agent screen to the other.
 if [[ -d "$ROOT/bench/node_modules/@modelcontextprotocol" ]] && command -v node > /dev/null; then
@@ -290,8 +306,7 @@ done
 
 # Leaving: nothing of ours is left on the phone, and the owner's screen shows what it showed.
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
-# An app that was opened here must be able to play sound again. A stored "default" is as silent as "ignore".
-check "no app is left unable to play sound" "[$(adb shell 'appops query-op PLAY_AUDIO ignore; appops query-op PLAY_AUDIO default' | tr -d '\r' | tr '\n' ' ')]" '^\[ *\]$'
+check_audio "stopping PUA restores the original audio settings"
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'
 check "the owner's screen kept its app" "$(focus)" "^$(sed 's/[][\\.*^$(){}+?|/]/\\&/g' <<< "$owner_before")\$"
 
