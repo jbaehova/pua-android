@@ -78,17 +78,17 @@ A wider set covers settings, clocks, notes, sliders, reordering by drag, date an
 | All 176 tasks, pua-android | Claude Code (Opus, high effort) | Codex (gpt-6.2-sol, high effort) |
 | --- | --- | --- |
 | Tasks done | 173 | 173 |
-| Wall time | 3,383 s | 5,416 s |
-| Per task | 19 s | 31 s |
-| Model calls | 1,017 | 1,329 |
-| Tool calls | 884 | 981 |
-| Screenshots | 78 | 89 |
+| Wall time | 3,017 s | 5,416 s |
+| Per task | 17 s | 31 s |
+| Model calls | 933 | 1,329 |
+| Tool calls | 784 | 981 |
+| Screenshots | 300 | 89 |
 
-The Claude Code column adds up the latest run of each task. The Codex column is one round with the build after v0.1.30.
+The Claude Code column is one round with the build that became v0.1.34. Its last change came out of that round, so 23 of the tasks were run again after it, and those count with their second run. The Codex column is one round with the build after v0.1.30. Since v0.1.33 an action can answer with a screenshot of its result, which saves a call and is why the Claude Code column has more of them: it was 78 before, with 884 tool calls and 3,383 s.
 
 Both agents stop at the same three tasks, because the task has to stop there: an app that closes itself while debugging is on, a privacy notice only the owner can accept, and a password.
 
-Most of the gap between the agents is the agent and not the tool. Codex made about as many tool calls (5.6 per task against 5.0) and spent longer on each model call. It also writes a line of its own before the first tool call and after the last, each a model call. Everything before this round was measured with one agent, the one the tool was built with, so this round was also a check that nothing in the set works for one agent only. Nothing did.
+Most of the gap between the agents is the agent and not the tool. Codex made somewhat more tool calls (5.6 per task against 5.0 for Claude Code with the builds of that time) and spent longer on each model call. It also writes a line of its own before the first tool call and after the last, each a model call. Everything before this round was measured with one agent, the one the tool was built with, so this round was also a check that nothing in the set works for one agent only. Nothing did.
 
 What Codex found in the tool was in the packaging: it asks its user before every tool that does not say it is read-only, and the tools did not say, so out of the box every read of the screen needed a yes. Fixed in v0.1.31.
 
@@ -104,6 +104,7 @@ Every slow run is read. These are tasks measured before and after the change tha
 | Twelve reading and list tasks | 219 s, 64 calls | 186 s, 57 calls | v0.1.30 |
 | Seventeen tasks through Codex, after `open` said it takes an address | 525 s, 106 calls | 449 s, 102 calls | v0.1.31 |
 | The 140 tasks of v0.1.24, run again at v0.1.28 | 2,805 s, 71 screenshots | 2,684 s, 57 screenshots | v0.1.28 |
+| Fifteen tasks with many screenshots, after the agent was told when text is enough | 451 s, 114 screenshots | 395 s, 42 screenshots | v0.1.34 |
 
 ## A locked phone
 

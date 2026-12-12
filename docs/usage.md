@@ -7,7 +7,7 @@ The agent works on its own hidden screen. These are the moments where you and th
 - **Hand over and take back.** When a step needs you (a login, a payment, a one-time code), the agent calls `handoff`: the app moves from its hidden screen to yours. When you are done, the agent opens the app again and continues in the same place.
 - **Open the same app yourself.** When you open an app the agent is working in, the phone moves it to your screen. The agent is told that you have it, and its taps on that app are refused.
 - **Pause.** `pua-android pause` stops the agent from acting: a step that is running finishes, and nothing after it starts. It can still read screens. `pua-android resume` lets it continue.
-- **Stop.** `pua-android stop` ends the session, removes the hidden screen and gives every app the agent opened its sound back.
+- **Stop.** `pua-android stop` ends the session, removes the hidden screen and gives every app the agent opened its sound back. The same happens by itself a minute after the last agent is gone, when the cable is pulled, and when the phone side is killed.
 
 ## What happens on your screen
 

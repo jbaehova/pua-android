@@ -50,6 +50,8 @@ The helper is a server, not a script. It is a Java program that the computer pus
 | --- | --- | --- |
 | [`Displays`](../server/src/dev/pua/server/Displays.java) | Creates the hidden display, starts apps on it, mutes them and captures its frames | The set of flags that keeps focus, the keyboard and the sound on your screen, also while the phone is locked, was found by trial on a real phone |
 | [`Automation`](../server/src/dev/pua/server/Automation.java) | Reads the UI tree of every display and gives each element a ref such as `@e12` | A ref stays with the element it names from one read to the next, so an action can use what an earlier read showed |
+| [`RefBook`](../server/src/dev/pua/server/RefBook.java) | Decides which element keeps which ref | A list shows other rows in the same views after it moves. A ref goes with the row, so "Remove" next to Alice never becomes "Remove" next to Carol |
+| [`LabelSearch`](../server/src/dev/pua/server/LabelSearch.java) | Finds the element a label means | It does not guess: several equally good matches are an answer the agent gets, not a tap |
 | [`Events`](../server/src/dev/pua/server/Events.java) | Follows accessibility events to tell when a screen has settled | No fixed pauses. It tells a page that is loading from a stopwatch that will never stop, and an animation from both |
 | [`Input`](../server/src/dev/pua/server/Input.java) | Injects touches, gestures and keys into the display they are meant for | A browser can drop a tap when the next touch comes too soon, so the timing is kept here |
 | [`Scroller`](../server/src/dev/pua/server/Scroller.java) | Scrolls, then checks that something moved | Some containers accept a scroll and move nothing |

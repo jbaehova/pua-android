@@ -3,6 +3,23 @@
 What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
 [commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
 
+## v0.1.34 (2026-12-12)
+
+Nothing new to learn in this one: it makes what was there safer and cheaper.
+
+**Fixed**
+
+- A tap could open another row than the one the agent had read. Lists reuse the views of their rows, and when a list moved between a read and the tap (a message came in, something was deleted, the list was still loading), the ref of a row led to the row that had taken its place. Now a ref belongs to its row: it is followed to where the row is, or the action is refused, nothing is done, and the agent gets the new screen.
+- A label that several elements have, such as the "Delete" of five rows, is no longer settled by taking the first. Nothing is done, and the answer lists the elements with the row each one is in.
+- Typing into a field by its name goes to the field when something else has the same name. A tap on "7" goes to the key when a display shows a 7.
+- When the phone side is killed, the apps it muted get their sound back within a moment. They used to stay silent until the next session. An empty Settings window that stayed behind, and kept the hidden screen alive, is removed too.
+- `pua-android stop` ends with an error when something is left on the phone. It used to say so and report success.
+- A list whose rows all read the same was taken to be at its end. And after a search or a long read that began in the middle of a list, the agent was told that the screen was back where it started when it was not: that is checked now.
+
+**Changed**
+
+- Since v0.1.33 an action can answer with an image of the screen, and the agent asked for one far more often than it needed. It is now told when the text is enough. Fifteen tasks that had used many: 42 images instead of 114, 395 s instead of 451 s, and 30% cheaper. On maps and pictures it still asks.
+
 ## v0.1.33 (2026-12-12)
 
 The first release with an outside contribution: #3 by @spark142857142857, found and tested on a Galaxy S26+ and checked on the S25.

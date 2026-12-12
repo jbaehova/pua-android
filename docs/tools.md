@@ -26,7 +26,7 @@ App names are forgiving: "Google Calendar", "알람" and "카톡" all work, and 
 
 ## How a screen is read
 
-A screen comes back as text: one line per element, each with a ref such as `@e12` that the next action can name. Text in any language is typed as it is, with your own keyboard left in place.
+A screen comes back as text: one line per element, each with a ref such as `@e12` that the next action can name. In a list, a ref belongs to its row: if the list moves before the action, the action goes to where the row is now, or is refused when the row is gone. A label that several elements have is refused as well, with the ref and the row of each. Text in any language is typed as it is, with your own keyboard left in place.
 
 Web pages are read as text too. A paragraph is one line with its links marked inline (`{@e41 capital}`), and short items in a row, such as a menu or a table row, share a line. An article or a search result page costs about half the tokens it would as one line per element. A long page is listed from what is in view, up to about 12,000 characters, with a count of what is above and below: scrolling moves on from there.
 
