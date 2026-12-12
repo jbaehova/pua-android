@@ -33,9 +33,10 @@ final class Server {
     }
 
     void run() throws Exception {
+        LocalServerSocket serverSocket = bind();
         automation = Automation.connect();
         displays = new Displays();
-        displays.restoreLeftoverMutes();
+        displays.recover();
         // A server that is told to end (the shell that started it going away) still gives the sound back.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (!shutDown) shutdown();
@@ -43,7 +44,6 @@ final class Server {
         // Any app that shows up on the agent display is muted, not only the ones opened by name.
         automation.events.onWindow = displays::muteIfOnAgent;
         rpc = new Rpc(automation, displays, this);
-        LocalServerSocket serverSocket = new LocalServerSocket(socketName);
         startWatchdog();
         // The host waits for this line before it connects.
         System.out.println("ready " + socketName + " " + Main.VERSION);
@@ -62,6 +62,35 @@ final class Server {
             t.setDaemon(true);
             t.start();
         }
+    }
+
+    /**
+     * Takes the socket's name, which only one process can have: whoever has it is the one that may mute apps and
+     * remove tasks. A recovery that is still running has it for a moment.
+     */
+    private LocalServerSocket bind() throws Exception {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return new LocalServerSocket(socketName);
+            } catch (java.io.IOException e) {
+                if (attempt == 20) throw e;
+                SystemClock.sleep(200);
+            }
+        }
+    }
+
+    /** Puts right what a server that was killed left behind. Does nothing while another one is running. */
+    void recover() throws Exception {
+        LocalServerSocket held;
+        try {
+            held = new LocalServerSocket(socketName);
+        } catch (java.io.IOException e) {
+            System.out.println("no recovery: another server is running");
+            return;
+        }
+        System.out.println("recovering after a server that ended early");
+        new Displays().recover();
+        held.close();
     }
 
     private void startWatchdog() {

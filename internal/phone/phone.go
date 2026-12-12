@@ -189,8 +189,11 @@ func (p *Phone) start() error {
 			return err
 		}
 	}
-	cmd := fmt.Sprintf("CLASSPATH=%s nohup app_process / dev.pua.server.Main --socket %s --idle-ms %d --build %s > %s 2>&1 &",
-		remote, socketName, idleMs, hash, remoteLog)
+	// The server puts everything back when it ends. When it is killed it cannot, and apps would stay silent until
+	// the next session: so the shell that started it runs it once more, only to put things right.
+	run := fmt.Sprintf("app_process / dev.pua.server.Main --socket %s", socketName)
+	cmd := fmt.Sprintf("CLASSPATH=%s nohup sh -c '%s --idle-ms %d --build %s || %s --recover' > %s 2>&1 &",
+		remote, run, idleMs, hash, run, remoteLog)
 	_, err = adb.Run(p.Serial, 0, "shell", cmd)
 	return err
 }

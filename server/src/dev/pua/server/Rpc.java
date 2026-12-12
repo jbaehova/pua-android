@@ -8,6 +8,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -459,13 +460,16 @@ final class Rpc {
         if (!"tap".equals(method) && !"double_tap".equals(method) && !"pinch".equals(method) && !"swipe".equals(method)) return;
         if (p.has("ref") && !p.has("x")) {
             int ref = parseRef(p.get("ref"));
+            automation.confirm(ref);
             int[] c = automation.center(ref);
             p.put("x", c[0]).put("y", c[1]).put("x1", c[0]).put("y1", c[1]);
             if (!p.has("display")) p.put("display", automation.displayOf(ref));
             else sameScreen(ref, display(p, true));
         }
         if (p.has("ref2") && !p.has("x2")) {
-            int[] c = automation.center(parseRef(p.get("ref2")));
+            int ref2 = parseRef(p.get("ref2"));
+            automation.confirm(ref2);
+            int[] c = automation.center(ref2);
             p.put("x2", c[0]).put("y2", c[1]);
         }
     }
@@ -492,6 +496,7 @@ final class Rpc {
             ref = automation.focusedField(display(p, true));
         } else {
             ref = p.getInt("ref");
+            automation.confirm(ref);
             if (p.has("display")) {
                 automation.node(ref);
                 sameScreen(ref, display(p, true));
@@ -587,7 +592,34 @@ final class Rpc {
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
         }
         JSONObject back = automation.observe(d);
-        return first.put("pages", pages).put("reachedEnd", reachedEnd).put("final", back);
+        return first.put("pages", pages).put("reachedEnd", reachedEnd).put("final", back).put("back", sameView(first, back));
+    }
+
+    /**
+     * Whether two reads show the same part of a screen: most of what the first one had is there, at the same
+     * height. Scrolling back by as many screens as it went down can end elsewhere: the last screen of a list is
+     * mostly a short one.
+     */
+    private static boolean sameView(JSONObject first, JSONObject now) {
+        java.util.Map<Integer, Integer> heights = new java.util.HashMap<>();
+        for (JSONObject n : nodesOf(now)) heights.put(n.optInt("ref"), n.optInt("y"));
+        List<JSONObject> were = nodesOf(first);
+        int there = 0;
+        for (JSONObject n : were) {
+            Integer y = heights.get(n.optInt("ref"));
+            if (y != null && Math.abs(y - n.optInt("y")) <= 60) there++;
+        }
+        return there * 4 >= were.size() * 3;
+    }
+
+    private static List<JSONObject> nodesOf(JSONObject screen) {
+        List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray windows = screen.optJSONArray("windows");
+        for (int i = 0; windows != null && i < windows.length(); i++) {
+            JSONArray nodes = windows.optJSONObject(i).optJSONArray("nodes");
+            for (int j = 0; nodes != null && j < nodes.length(); j++) out.add(nodes.optJSONObject(j));
+        }
+        return out;
     }
 
     /** Adds a snapshot's refs to the set and reports whether any of them was new. */
@@ -610,17 +642,20 @@ final class Rpc {
         int d = display(p, true);
         String label = p.getString("label");
         boolean scroll = p.optBoolean("scroll", false);
+        String action = p.optString("action", "click");
+        boolean typing = "type".equals(action) || "set_text".equals(action);
         // An element that only contains the words is not what was asked for: with scroll, look further down for
         // one that is called that, and name the near one if there is none.
         String near = null;
         try {
-            return automation.findByLabel(d, label, scroll ? 600 : p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS));
+            return automation.findByLabel(d, label, scroll ? 600 : p.optLong("labelTimeoutMs", LABEL_TIMEOUT_MS), typing);
         } catch (RpcError e) {
             if (!scroll || !("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
             if ("label_near".equals(e.code)) near = e.getMessage();
         }
         // What can be tapped further down and was not on the screen at the start, in the order it came by.
         java.util.Set<String> atStart = automation.searchedLabels();
+        JSONObject start = automation.observe(d);
         java.util.Set<String> passed = new java.util.LinkedHashSet<>();
         int scrolled = 0;
         for (int i = 0; i < MAX_FIND_SCROLLS; i++) {
@@ -629,7 +664,7 @@ final class Rpc {
             if (moved) scrolled++;
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
             try {
-                return automation.findByLabel(d, label, 300);
+                return automation.findByLabel(d, label, 300, typing);
             } catch (RpcError e) {
                 if (!("label_not_found".equals(e.code) || "label_near".equals(e.code))) throw e;
                 if (near == null && "label_near".equals(e.code)) near = e.getMessage();
@@ -649,7 +684,8 @@ final class Rpc {
             }
             automation.events.settle(d, since, STEP_QUIET_MS, TRANSITION_QUIET_MS, STEP_FIRST_EVENT_MS, SETTLE_TIMEOUT_MS);
         }
-        String where = "also after scrolling down " + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens") + ". The screen is back where it started";
+        String where = "also after scrolling down " + (scrolled < MAX_FIND_SCROLLS ? "to the end" : scrolled + " screens")
+                + (sameView(start, automation.observe(d)) ? ". The screen is back where it started" : ". The screen is scrolled back up, and not quite where it started");
         // An agent that guessed the name ("Remove" for "Move to trash") gets the names it could have asked for.
         if (!passed.isEmpty()) {
             StringBuilder names = new StringBuilder();

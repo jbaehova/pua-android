@@ -25,6 +25,7 @@ public final class Main {
     public static void main(String[] args) {
         String socket = "pua-android";
         long idleMs = 60_000;
+        boolean recover = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--socket":
@@ -35,6 +36,9 @@ public final class Main {
                     break;
                 case "--build":
                     build = args[++i];
+                    break;
+                case "--recover":
+                    recover = true;
                     break;
                 case "--version":
                     System.out.println(VERSION);
@@ -47,7 +51,8 @@ public final class Main {
         Server server = new Server(socket, idleMs);
         int code = 0;
         try {
-            server.run();
+            if (recover) server.recover();
+            else server.run();
         } catch (Throwable t) {
             System.out.println("error " + t);
             t.printStackTrace();

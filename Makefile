@@ -8,9 +8,11 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ ./cmd/pua-android
 
+# The last line tests the phone-side server's parts that need no phone, and wants a JDK.
 test:
 	go vet ./...
 	go test ./...
+	@if command -v javac >/dev/null; then server/test.sh; else echo "no JDK: server/test.sh skipped"; fi
 
 # Checks the built binary against a connected phone, without a model: about a minute.
 smoke: build

@@ -50,6 +50,8 @@ check_audio() {
     check "$1" changed '^restored$'
   fi
 }
+# A session that still runs has apps muted, which is not how the owner had them.
+p stop > /dev/null
 audio_before=$(audio_restrictions) || { echo "Could not read the initial audio settings" >&2; exit 1; }
 owner_before=$(focus)
 media_before=$(media)
@@ -122,7 +124,19 @@ check "nor is the one element that only contains it" "$(p tap Connected)" 'The o
 check "settings page opens directly" "$(p open settings:display)" 'agent screen: Display \(com.android.settings\)'
 check "label found by scrolling" "$(p tap 'Font size and style' --scroll)" 'agent screen: Font size and style'
 check "back" "$(p key back)" 'agent screen: Display'
-check "a search that scrolled and found nothing names what it passed" "$(p tap 'zzz no such label' --scroll)" 'was found, also after scrolling down to the end\. The screen is back where it started\. Further down it passed "'
+# The page is at its top again after it is opened anew, and somewhere in its middle after a search that found something.
+# A search that starts in the middle goes back up past its start, because the last screen down was a short one. The
+# answer has to say where the page really is.
+p stop > /dev/null; p open settings:display > /dev/null
+before=$(p observe --coords | grep -oE '"[^"]+".*\([0-9]+,[0-9]+\)$')
+missed=$(p tap 'zzz no such label' --scroll)
+check "a search that scrolled and found nothing names what it passed" "$missed" 'was found, also after scrolling down to the end\. The screen is back where it started\. Further down it passed "'
+check "and the screen is back where it started" "$([[ "$(p observe --coords | grep -oE '"[^"]+".*\([0-9]+,[0-9]+\)$')" == "$before" ]] && echo same)" '^same$'
+p tap 'Font size and style' --scroll > /dev/null; p key back > /dev/null
+before=$(p observe --coords | grep -oE '"[^"]+".*\([0-9]+,[0-9]+\)$')
+missed=$(p tap 'zzz no such label' --scroll | grep -oE 'not quite where it started|back where it started' | head -1)
+if [[ "$(p observe --coords | grep -oE '"[^"]+".*\([0-9]+,[0-9]+\)$')" == "$before" ]]; then where='back where it started'; else where='not quite where it started'; fi
+check "from the middle of a page, it says where the page ended up" "$missed" "^$where\$"
 check "several screens in one read" "$(p observe --more 1)" 'scrolled down \(1\).*|back where it started'
 check "unknown settings page opens Settings" "$(p open settings:nosuchpage)" 'There is no direct page settings:nosuchpage'
 check "unknown app names the problem" "$(p open zzz-no-such-app)" 'no installed app matches'
@@ -231,6 +245,20 @@ fi
 check "a screen scroll moves the menu on top, not the page behind it" \
   "$(grep -c 'group "New tab"' <<< "$menu_before") $(grep -c '^Did scroll' <<< "$scrolled") $(grep -c 'app_menu_list' <<< "$menu_after") $(grep -c 'group "New tab"' <<< "$menu_after")" '^1 1 1 0$'
 
+# A list that moves between two calls, here by a swipe that PUA knows nothing of: its views show other rows then. A
+# ref of a row that left must not open the row that took its place.
+rows=$(p open com.android.settings)
+screen_id=$(p rpc hello | grep -oE '"agentDisplay": ?[0-9]+' | grep -oE '[0-9]+$')
+row=$(ref '"Connections"' <<< "$rows")
+for swipe in 1 2; do adb shell input -d "$screen_id" swipe 540 1800 540 500 300; sleep 0.7; done
+moved=$(p tap "$row")
+check "a ref of a row that left the screen does not open another row" "$moved" 'list has changed|no longer on screen'
+check "and nothing was opened" "$moved" '# agent screen: Settings '
+for swipe in 1 2 3; do adb shell input -d "$screen_id" swipe 540 600 540 1900 300; sleep 0.7; done
+p observe > /dev/null
+check "the row has its ref back when it is there again" "$(p tap "$row")" '# agent screen: Connections'
+p key back > /dev/null
+
 # Web: text joined into lines, a link followed by touch, back, scrolling.
 web=$(p open 'https://en.wikipedia.org/wiki/Seoul')
 check "web headings are named" "$web" 'heading "Seoul"'
@@ -285,6 +313,10 @@ if command -v python3 > /dev/null; then
   # settled by taking the first.
   check "a joined label goes to the row that reads that way" "$(p tap 'Remove | Alice')" 'removed Alice'
   check "and is not guessed when no row reads that way" "$(p tap 'Remove | Carol')" 'rows start with "Remove"'
+  # Both rows have a button that is called just that: neither is taken, and the answer says whose each one is.
+  same=$(p tap 'Remove')
+  check "one of two buttons with the same name is not guessed" "$same" '2 elements are labeled "Remove"'
+  check "and the answer names their rows" "$(grep -c 'Alice' <<< "$same") $(grep -c 'Bob' <<< "$same") $(p observe | grep -c 'removed Alice')" '^1 1 1$'
   pw=$(p observe | ref 'password')
   check "a password field refuses text" "$(p set-text "$pw" 'hunter2')" 'password field'
   p tap "$pw" > /dev/null
@@ -323,6 +355,13 @@ done
 check "stop releases the agent screen" "$(p stop)" 'Released the agent screen'
 check_audio "stopping PUA restores the original audio settings"
 check "no server process is left" "$(adb shell "ps -A -o ARGS | grep -c '^app_process / dev.pua.server'" | tr -d '\r')" '^0$'
+# Killed, the server cannot put anything back itself. What started it does that within a moment: the apps have their
+# sound again, and no window keeps the agent screen alive (Settings leaves an empty one).
+p open settings:display > /dev/null; p open Calculator > /dev/null
+adb shell 'kill -9 $(ps -A -o PID,ARGS | grep "app_process / dev.pua" | grep -v -e grep -e "sh -c" | awk "{print \$1}")'
+sleep 4
+check_audio "a killed server's apps get their sound back"
+check "and nothing of its screen stays" "$(adb shell 'dumpsys SurfaceFlinger --list | grep -c pua-android; am stack list | grep "^RootTask id" | grep -vc "displayId=0"' | tr -d '\r' | tr '\n' ' ')" '^0 0 $'
 check "the owner's screen kept its app" "$(focus)" "^$(sed 's/[][\\.*^$(){}+?|/]/\\&/g' <<< "$owner_before")\$"
 
 echo

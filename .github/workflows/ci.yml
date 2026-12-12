@@ -72,6 +72,8 @@ jobs:
         with:
           distribution: corretto
           java-version: "17"
+      - name: tests that need no phone
+        run: server/test.sh
       - name: the committed jar matches its sources
         run: server/build.sh --check
 

@@ -341,11 +341,10 @@ func run(argv []string) error {
 			strings.Join(r.Steps, ", "), r.Address)
 		return nil
 	case "stop":
-		if s.Stop() {
-			fmt.Println("Released the agent screen and stopped the phone-side server.")
-		} else {
-			fmt.Println("Asked the server to stop, but something is still running on the phone. Run: pua-android doctor")
+		if !s.Stop() {
+			return errors.New("asked the phone-side server to stop, but something of it is still on the phone. Run: pua-android doctor")
 		}
+		fmt.Println("Released the agent screen and stopped the phone-side server.")
 		return nil
 	default:
 		return fmt.Errorf("unknown command %s. See: pua-android help", cmd)

@@ -81,8 +81,6 @@ final class Scroller {
         n.getBoundsInScreen(r);
         if (r.isEmpty()) return false;
         // Dragging down on content that is already at its top is "pull to refresh": it reloads a web page and
-        // whatever was typed into it. So a swipe back up is only made when something is known to be above.
-        // Dragging down on content that is already at its top is "pull to refresh": it reloads a web page and
         // whatever was typed into it, and a drag that reaches the top on its way can set it off too. Where the
         // top is cannot be known for sure (a web page reports positions late), so there is no swipe back up.
         // Content that takes scroll actions does not need one, and an agent can still swipe by its own choice.
@@ -187,17 +185,20 @@ final class Scroller {
 
     /** Waits for a node's content to differ from a signature taken before an action. */
     private boolean changed(AccessibilityNodeInfo n, String before, long timeoutMs) {
+        boolean there = true;
         long start = SystemClock.uptimeMillis();
         while (SystemClock.uptimeMillis() - start < timeoutMs) {
             SystemClock.sleep(80);
             a.clearCache();
-            if (!n.refresh()) return true;
-            if (!signature(n).equals(before)) {
+            // An element can be away for a moment while its screen is laid out again. That alone is no scroll.
+            there = n.refresh();
+            if (there && !signature(n).equals(before)) {
                 stabilize(n);
                 return true;
             }
         }
-        return false;
+        // It stayed away: what was on the screen has been replaced.
+        return !there;
     }
 
     /**
@@ -254,6 +255,10 @@ final class Scroller {
             if (!r.isEmpty()) {
                 count[0]++;
                 b.append(c.getText()).append(c.getContentDescription());
+                // Rows can all say the same and sit at the same heights after a scroll by whole rows. Their place
+                // in the list still tells that it moved.
+                AccessibilityNodeInfo.CollectionItemInfo item = c.getCollectionItemInfo();
+                if (item != null) b.append('#').append(item.getRowIndex());
                 if (positions) b.append('@').append(r.top);
                 b.append(';');
             }

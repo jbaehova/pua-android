@@ -64,6 +64,7 @@ final class Displays {
     private static final int IME_POLICY_HIDE = 2;
     private static final int FLAG_NEW_TASK = 0x10000000;
     private static final int FLAG_MULTIPLE_TASK = 0x08000000;
+    private static final String SETTINGS = "com.android.settings";
     private static final String SAMSUNG_BROWSER = "com.sec.android.app.sbrowser";
 
     private Context context;
@@ -112,6 +113,7 @@ final class Displays {
         agent = dm.createVirtualDisplay("pua-android", width, height, dpi, reader.getSurface(), flags);
         released = false;
         int id = agentId();
+        rememberDisplay(id);
         try {
             setImePolicy(id, IME_POLICY_HIDE);
         } catch (Throwable t) {
@@ -140,18 +142,7 @@ final class Displays {
         restoreAudio();
         agent.release();
         agent = null;
-        // Some tasks (Settings, seen twice on One UI 9) outlive both the removal above and the display release,
-        // and keep the display alive in WindowManager. Sweep for them until none is left.
-        for (int attempt = 0; attempt < 6; attempt++) {
-            SystemClock.sleep(attempt == 0 ? 200 : 300);
-            boolean left = false;
-            for (int[] task : rootTasks()) {
-                if (task[1] != id) continue;
-                left = true;
-                releaseTask(task[0]);
-            }
-            if (!left) break;
-        }
+        if (sweep(id)) forgetDisplay();
         borrowed.clear();
         synchronized (frameLock) {
             if (latest != null) {
@@ -164,6 +155,95 @@ final class Displays {
         reader = null;
         readerThread.quitSafely();
         readerThread = null;
+    }
+
+    /**
+     * Removes what is still on a display that is gone. Settings shows its pages side by side on large screens, and
+     * the frames it keeps for that stay behind in an empty task when its pages go away with the display. Such a
+     * task outlives the display and keeps it alive in WindowManager. Returns whether nothing is left.
+     */
+    private boolean sweep(int id) {
+        for (int attempt = 0; attempt < 6; attempt++) {
+            SystemClock.sleep(attempt == 0 ? 200 : 300);
+            if (!releaseTasks(id)) return true;
+        }
+        // Seen once: the empty task stayed whatever was asked. It goes when Settings ends, which nobody notices
+        // unless they have Settings open themselves. No other app is ever ended this way: ending the clock would
+        // take its alarms with it.
+        boolean onlySettings = true, owners = false;
+        for (int[] task : rootTasks()) {
+            boolean settings = SETTINGS.equals(taskPackage(task));
+            if (task[1] == id) onlySettings &= settings;
+            else owners |= settings;
+        }
+        if (onlySettings && !owners) {
+            System.out.println("ending Settings: its empty task stays on display " + id);
+            exec("am", "force-stop", SETTINGS);
+            SystemClock.sleep(500);
+        }
+        if (!releaseTasks(id)) return true;
+        System.out.println("tasks are left on display " + id);
+        return false;
+    }
+
+    /** Releases every task of a display, and reports whether there was one. */
+    private boolean releaseTasks(int id) {
+        boolean any = false;
+        for (int[] task : rootTasks()) {
+            if (task[1] != id) continue;
+            any = true;
+            releaseTask(task[0]);
+        }
+        return any;
+    }
+
+    /** Names the agent display of this run, for the next one: "boot-id display-id". Display ids start over with a boot. */
+    private static final File DISPLAY_FILE = new File("/data/local/tmp/pua-android-display");
+
+    private static String bootId() {
+        return readLine(new File("/proc/sys/kernel/random/boot_id"));
+    }
+
+    private static String readLine(File f) {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line = r.readLine();
+            return line == null ? "" : line.trim();
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private static void rememberDisplay(int id) {
+        try (FileOutputStream out = new FileOutputStream(DISPLAY_FILE)) {
+            out.write((bootId() + " " + id + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            System.out.println("could not note the agent display: " + e);
+        }
+    }
+
+    private static void forgetDisplay() {
+        DISPLAY_FILE.delete();
+    }
+
+    /**
+     * Puts right what a server left behind that ended without releasing anything, because it was killed: sound
+     * that is still off, and a task that keeps its display alive. Only for a process that holds the socket, so
+     * that it never takes things from a server that is running.
+     */
+    void recover() {
+        restoreLeftoverMutes();
+        String[] noted = readLine(DISPLAY_FILE).split(" ");
+        if (noted.length != 2) return;
+        if (!noted[0].isEmpty() && noted[0].equals(bootId()) && noted[1].matches("[1-9][0-9]*")) {
+            int id = Integer.parseInt(noted[1]);
+            boolean left = false;
+            for (int[] task : rootTasks()) left |= task[1] == id;
+            if (left) {
+                System.out.println("display " + id + " of an earlier run still has tasks");
+                if (!sweep(id)) return;
+            }
+        }
+        forgetDisplay();
     }
 
     private void releaseTask(int rootTaskId) {
@@ -403,7 +483,7 @@ final class Displays {
         }
     }
 
-    synchronized void restoreLeftoverMutes() {
+    private synchronized void restoreLeftoverMutes() {
         audioUser = exec("am", "get-current-user").trim();
         if (!audioUser.matches("[0-9]+")) return;
         String path = "0".equals(audioUser) ? MUTED_FILE : MUTED_FILE + "-" + audioUser;

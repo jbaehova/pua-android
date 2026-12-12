@@ -260,6 +260,7 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 		Pages      []screen.Snapshot `json:"pages"`
 		ReachedEnd bool              `json:"reachedEnd"`
 		Final      *screen.Snapshot  `json:"final"`
+		Back       *bool             `json:"back"`
 	}
 	if err := s.Phone.CallInto("observe", map[string]any{"display": display, "more": more}, 60*time.Second, &r); err != nil {
 		return Result{}, err
@@ -361,7 +362,11 @@ func (s *Session) ObservePages(display string, more int) (Result, error) {
 		b.WriteString("\n(end of the screen's content)")
 	}
 	if len(r.Pages) > 0 {
-		b.WriteString("\n(The screen is back where it started. To act on something further down, use act with its label and scroll.)")
+		where := "The screen is back where it started."
+		if r.Back != nil && !*r.Back {
+			where = "The screen is scrolled back up, and not quite where it started: read it again before you use coordinates."
+		}
+		b.WriteString("\n(" + where + " To act on something further down, use act with its label and scroll.)")
 	}
 	if r.Final != nil {
 		last = r.Final

@@ -49,14 +49,13 @@ final class Automation {
     final Scroller scroller = new Scroller(this);
     final TextEntry text = new TextEntry(this);
 
-    // Refs stay stable for as long as the server runs: the same node keeps the same ref across reads.
-    private final Map<String, Integer> refByKey = new HashMap<>();
+    /** Which element has which ref. */
+    private final RefBook refs = new RefBook();
     private final Map<Integer, Entry> entryByRef = new HashMap<>();
-    private int nextRef = 1;
 
     /** The ref the next new element will get: anything at or above it was not on a screen before. */
     int refMark() {
-        return nextRef;
+        return refs.mark();
     }
 
     /** Packages whose task was handed to the owner's screen. */
@@ -81,32 +80,33 @@ final class Automation {
     private static Method sourceNodeId;
     private static Method clearCache;
 
+    /** Where a ref leads. */
     private static final class Entry {
+        /** The element, or null once its view shows something else. */
         AccessibilityNodeInfo node;
         int display;
         int windowId;
-        String key;
-        /** What the element and the elements inside it said at the last read, or null when that was too much to tell apart. */
-        String sig;
+        /** The list row the element is in and the list itself, or null. */
+        AccessibilityNodeInfo row;
+        AccessibilityNodeInfo list;
+    }
+
+    /** A row of a list while a screen is read. */
+    private static final class RowAt {
+        RefBook.Row row;
+        AccessibilityNodeInfo node;
+        AccessibilityNodeInfo list;
     }
 
     /** One element of the read in progress. */
     private static final class Seen {
         JSONObject o;
         AccessibilityNodeInfo node;
-        String key;
-        int windowId;
-        int display;
-        int depth;
-        int ref;
-        String sig;
+        RowAt at;
+        RefBook.Element element;
     }
 
     private final List<Seen> seen = new java.util.ArrayList<>();
-    /** The refs of the last read of each display. */
-    private final Map<Integer, List<Integer>> lastRefs = new HashMap<>();
-    /** Above this many elements inside it, an element is a container, and is never matched by what it says. */
-    private static final int MAX_SIG_INSIDE = 30;
 
     private Automation(UiAutomation ua, HandlerThread thread) {
         this.ua = ua;
@@ -323,24 +323,20 @@ final class Automation {
                     // Banking, payment and password apps: the agent learns that the app is there, nothing more.
                     win.put("blocked", true);
                 } else {
-                    visited += walk(root, w.getId(), displayId, 0, nodes);
+                    visited += walk(root, w.getId(), displayId, 0, nodes, 0, null);
                 }
                 win.put("nodes", nodes);
                 windows.put(win);
             }
         }
-        followContent();
+        giveRefs();
         JSONObject screen = new JSONObject().put("windows", windows).put("visited", visited);
         if (!withOwner.isEmpty()) screen.put("withOwner", new JSONArray(withOwner));
         return screen;
     }
 
-    private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out) throws JSONException {
-        return walk(n, windowId, display, depth, out, 0);
-    }
-
-    /** hidden counts the ancestors right above n that said they were not visible. */
-    private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out, int hidden) throws JSONException {
+    /** hidden counts the ancestors right above n that said they were not visible. at is the list row n is in, or null. */
+    private int walk(AccessibilityNodeInfo n, int windowId, int display, int depth, JSONArray out, int hidden, RowAt at) throws JSONException {
         int visited = 1;
         if (!n.isVisibleToUser()) {
             // Some containers say they are not visible while what they hold is: the holder Compose wraps classic
@@ -349,7 +345,7 @@ final class Automation {
             if (hidden >= 2) return visited;
             for (int i = 0; i < n.getChildCount(); i++) {
                 AccessibilityNodeInfo c = n.getChild(i);
-                if (c != null) visited += walk(c, windowId, display, depth, out, hidden + 1);
+                if (c != null) visited += walk(c, windowId, display, depth, out, hidden + 1, at);
             }
             return visited;
         }
@@ -367,7 +363,7 @@ final class Automation {
         boolean block = web != null && !INLINE_WEB.contains(web);
         if (block) blockSeq++;
         if (keep) {
-            JSONObject o = describe(n, windowId, display, depth);
+            JSONObject o = describe(n, windowId, display, depth, at);
             if (web != null) {
                 o.put("web", true);
                 if ("heading".equals(web)) o.put("role", "Heading");
@@ -381,9 +377,18 @@ final class Automation {
             out.put(o);
             childDepth = depth + 1;
         }
+        boolean list = isList(n);
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = n.getChild(i);
-            if (c != null) visited += walk(c, windowId, display, childDepth, out);
+            if (c == null) continue;
+            RowAt in = at;
+            if (list) {
+                in = new RowAt();
+                in.row = new RefBook.Row(viewKey(c), viewKey(n), place(c, n), at == null ? null : at.row);
+                in.node = c;
+                in.list = n;
+            }
+            visited += walk(c, windowId, display, childDepth, out, 0, in);
         }
         if (block) blockSeq++;
         return visited;
@@ -403,9 +408,42 @@ final class Automation {
                 || n.isScrollable() || n.isCheckable();
     }
 
-    private JSONObject describe(AccessibilityNodeInfo n, int windowId, int display, int depth) throws JSONException {
-        int ref = refFor(n, windowId, display);
-        JSONObject o = new JSONObject().put("ref", ref).put("depth", depth).put("role", role(n));
+    /** Whether an element is a list that reuses the views of its rows. */
+    private static boolean isList(AccessibilityNodeInfo n) {
+        String cls = role(n);
+        return cls.endsWith("RecyclerView") || cls.endsWith("ListView") || cls.endsWith("GridView");
+    }
+
+    /** Where a row is in its list and how long the list is, or null when the list does not tell. */
+    private static String place(AccessibilityNodeInfo row, AccessibilityNodeInfo list) {
+        AccessibilityNodeInfo.CollectionItemInfo item = row.getCollectionItemInfo();
+        AccessibilityNodeInfo.CollectionInfo all = list.getCollectionInfo();
+        if (item == null || all == null) return null;
+        return item.getRowIndex() + "," + item.getColumnIndex() + " of " + all.getRowCount() + "," + all.getColumnCount();
+    }
+
+    /** What a row says right now, in the order and with the limits of a read. */
+    private static void rowLabels(AccessibilityNodeInfo n, int hidden, List<String> out) {
+        if (out.size() >= RefBook.MAX_ROW_LABELS) return;
+        boolean visible = n.isVisibleToUser();
+        if (!visible && hidden >= 2) return;
+        if (visible) for (String label : labels(n)) if (out.size() < RefBook.MAX_ROW_LABELS) out.add(label);
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c != null) rowLabels(c, visible ? 0 : hidden + 1, out);
+        }
+    }
+
+    /** What an element says by itself: its text and its description. */
+    private static List<String> labels(AccessibilityNodeInfo n) {
+        List<String> out = new java.util.ArrayList<>(2);
+        if (nonEmpty(n.getText()) && !n.isShowingHintText()) out.add(Policy.mask(n.getText().toString()));
+        if (nonEmpty(n.getContentDescription())) out.add(Policy.mask(n.getContentDescription().toString()));
+        return out;
+    }
+
+    private JSONObject describe(AccessibilityNodeInfo n, int windowId, int display, int depth, RowAt at) throws JSONException {
+        JSONObject o = new JSONObject().put("depth", depth).put("role", role(n));
         boolean hint = n.isShowingHintText();
         if (nonEmpty(n.getText()) && !hint) o.put("text", Policy.mask(n.getText().toString()));
         if (nonEmpty(n.getContentDescription())) o.put("desc", Policy.mask(n.getContentDescription().toString()));
@@ -439,117 +477,35 @@ final class Automation {
         Seen s = new Seen();
         s.o = o;
         s.node = n;
-        s.key = windowId + "/" + nodeId(n);
-        s.windowId = windowId;
-        s.display = display;
-        s.depth = depth;
-        s.ref = ref;
+        s.at = at;
+        String text = o.optString("text"), desc = o.optString("desc");
+        if (at != null) for (String label : labels(n)) at.row.add(label);
+        s.element = new RefBook.Element(viewKey(n), windowId, display, depth,
+                role(n) + '|' + text + '|' + desc + '|' + o.optString("id"), !text.isEmpty() || !desc.isEmpty(), at == null ? null : at.row);
         seen.add(s);
         return o;
     }
 
-    private int refFor(AccessibilityNodeInfo n, int windowId, int display) {
-        String key = windowId + "/" + nodeId(n);
-        Integer ref = refByKey.get(key);
-        if (ref == null) {
-            ref = nextRef++;
-            refByKey.put(key, ref);
-        }
-        bind(ref, n, key, windowId, display);
-        return ref;
+    /** Names the view behind an element. A view keeps its name for as long as it lives. */
+    private static String viewKey(AccessibilityNodeInfo n) {
+        return n.getWindowId() + "/" + nodeId(n);
     }
 
-    private Entry bind(int ref, AccessibilityNodeInfo n, String key, int windowId, int display) {
-        Entry e = entryByRef.get(ref);
-        if (e == null) {
-            e = new Entry();
-            entryByRef.put(ref, e);
-        }
-        e.node = n;
-        e.key = key;
-        e.windowId = windowId;
-        e.display = display;
-        return e;
-    }
-
-    /**
-     * Keeps a ref with what it named. A list reuses its row views: after it redraws, the view that showed one row
-     * shows another, and a ref that went by the view would now name a different row. So where an element of this
-     * read says exactly what one element of the last read said, and that one has since changed or gone, the ref
-     * goes to the element that says it now. Only where there is no doubt: one such element then, and one now.
-     */
-    private void followContent() throws JSONException {
-        // What each element says, with the elements inside it.
-        for (int i = 0; i < seen.size(); i++) {
-            Seen s = seen.get(i);
-            StringBuilder b = new StringBuilder();
-            boolean labeled = own(s.o, b);
-            int inside = 0;
-            for (int j = i + 1; j < seen.size() && b != null; j++) {
-                Seen c = seen.get(j);
-                if (c.windowId != s.windowId || c.depth <= s.depth) break;
-                if (++inside > MAX_SIG_INSIDE) b = null;
-                else labeled |= own(c.o, b.append('>').append(c.depth - s.depth).append(' '));
-            }
-            s.sig = b != null && labeled ? b.toString() : null;
-        }
-        Map<String, Integer> now = new HashMap<>();
-        for (Seen s : seen) if (s.sig != null) now.merge(s.windowId + "/" + s.sig, 1, Integer::sum);
-        java.util.Set<Integer> displays = new java.util.HashSet<>();
-        for (Seen s : seen) displays.add(s.display);
-        // Who said it at the last read: the ref, or 0 when more than one element did.
-        Map<String, Integer> before = new HashMap<>();
-        for (int display : displays) {
-            List<Integer> refs = lastRefs.get(display);
-            if (refs == null) continue;
-            for (int ref : refs) {
-                Entry e = entryByRef.get(ref);
-                if (e.sig != null) before.merge(e.windowId + "/" + e.sig, ref, (a, b) -> 0);
-            }
-        }
-        Map<Seen, Integer> moved = new HashMap<>();
-        java.util.Set<Integer> taken = new java.util.HashSet<>();
+    /** Gives the elements of a read their refs, once all of them are known. */
+    private void giveRefs() throws JSONException {
+        List<RefBook.Element> read = new java.util.ArrayList<>(seen.size());
+        for (Seen s : seen) read.add(s.element);
+        for (int ref : refs.assign(read)) entryByRef.get(ref).node = null;
         for (Seen s : seen) {
-            if (s.sig == null || now.get(s.windowId + "/" + s.sig) != 1) continue;
-            Integer was = before.get(s.windowId + "/" + s.sig);
-            if (was == null || was == 0 || was == s.ref) continue;
-            moved.put(s, was);
-            taken.add(was);
-        }
-        if (!moved.isEmpty()) {
-            // An element whose ref went to another and that follows nothing itself is new as far as anyone can tell.
-            for (Seen s : seen) {
-                if (taken.contains(s.ref) && !moved.containsKey(s)) moved.put(s, nextRef++);
-            }
-            for (int ref : taken) {
-                Entry e = entryByRef.get(ref);
-                Integer mapped = refByKey.get(e.key);
-                if (mapped != null && mapped == ref) refByKey.remove(e.key);
-            }
-            for (Map.Entry<Seen, Integer> m : moved.entrySet()) {
-                Seen s = m.getKey();
-                // The ref it had, when nothing else took it, named what this view showed before and is gone now.
-                if (!taken.contains(s.ref)) entryByRef.get(s.ref).node = null;
-                s.ref = m.getValue();
-                s.o.put("ref", s.ref);
-                refByKey.put(s.key, s.ref);
-                bind(s.ref, s.node, s.key, s.windowId, s.display);
-            }
-        }
-        for (int display : displays) lastRefs.put(display, new java.util.ArrayList<>());
-        for (Seen s : seen) {
-            entryByRef.get(s.ref).sig = s.sig;
-            lastRefs.get(s.display).add(s.ref);
+            s.o.put("ref", s.element.ref);
+            Entry e = entryByRef.computeIfAbsent(s.element.ref, k -> new Entry());
+            e.node = s.node;
+            e.windowId = s.element.window;
+            e.display = s.element.display;
+            e.row = s.at == null ? null : s.at.node;
+            e.list = s.at == null ? null : s.at.list;
         }
         seen.clear();
-    }
-
-    /** Adds what one element says of itself to b, and tells whether that included any words. */
-    private static boolean own(JSONObject o, StringBuilder b) {
-        if (b == null) return false;
-        String text = o.optString("text"), desc = o.optString("desc");
-        b.append(o.optString("role")).append('|').append(text).append('|').append(desc).append('|').append(o.optString("id"));
-        return !text.isEmpty() || !desc.isEmpty();
     }
 
     private static long nodeId(AccessibilityNodeInfo n) {
@@ -576,117 +532,139 @@ final class Automation {
     }
 
     /**
-     * Finds an element by its visible text, description or hint, waiting up to timeoutMs for it to appear.
-     * Exact matches win over partial ones, and elements that take actions win over plain text.
+     * Finds an element by its visible text, description or hint, waiting up to timeoutMs for it to appear. Never
+     * guesses between elements that the label fits equally well (see LabelSearch). typing: it is to take text.
      */
-    int findByLabel(int display, String label, long timeoutMs) throws Exception {
-        // Agents copy labels from what a read showed them: with runs of spaces and line breaks made one space, and
-        // long ones cut off with "…". Compare the same way, and take a cut-off label as the start of one.
-        String wanted = squash(label);
-        boolean cut = wanted.endsWith("…");
-        if (cut) wanted = wanted.substring(0, wanted.length() - 1).trim();
-        String[] parts = wanted.split(" \\| ");
-        String firstPart = parts.length > 1 ? parts[0].trim() : null;
+    int findByLabel(int display, String label, long timeoutMs, boolean typing) throws Exception {
         long start = SystemClock.uptimeMillis();
         while (true) {
             JSONObject screen = observe(display);
             searched = screen;
-            int best = -1;
-            int bestScore = 0;
-            String bestLabel = null;
-            // Rows whose first text is the first part of a joined label, when that is all that told them apart.
-            List<Integer> sameStart = new java.util.ArrayList<>();
-            // Labels that only contain the wanted words, for telling a single near match from a guess among several.
-            java.util.Set<String> near = new java.util.LinkedHashSet<>();
-            JSONArray windows = screen.getJSONArray("windows");
-            for (int i = 0; i < windows.length(); i++) {
-                JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
-                // Whether the elements above the current one, by depth, can be tapped.
-                boolean[] tappable = new boolean[64];
-                for (int j = 0; j < nodes.length(); j++) {
-                    JSONObject n = nodes.getJSONObject(j);
-                    int depth = Math.min(n.optInt("depth"), tappable.length - 1);
-                    boolean inTappable = false;
-                    for (int d = 0; d < depth; d++) inTappable |= tappable[d];
-                    tappable[depth] = n.optString("flags", "").contains("c");
-                    for (int d = depth + 1; d < tappable.length; d++) tappable[d] = false;
-                    int score = 0;
-                    String matched = null;
-                    for (String key : new String[] {"text", "desc", "hint"}) {
-                        String v = squash(n.optString(key, ""));
-                        if (v.isEmpty()) continue;
-                        int was = score;
-                        // An exact match always beats a partial one: "Search" must not pick "Voice search".
-                        if (v.equals(wanted)) score = Math.max(score, 30);
-                        // A row is shown as its texts joined ("Screen mode | Vivid"): its first text names it.
-                        else if (firstPart != null && v.equals(firstPart)) {
-                            // The texts that follow it are the rest of the row: "Remove | Alice" is the row that
-                            // goes on with Alice, not the first row that starts with Remove.
-                            boolean wholeRow = true;
-                            for (int k = 1; k < parts.length && wholeRow; k++) {
-                                JSONObject next = j + k < nodes.length() ? nodes.getJSONObject(j + k) : null;
-                                String nv = next == null ? "" : squash(next.optString("text", next.optString("desc", "")));
-                                wholeRow = nv.equals(parts[k].trim()) || (k == parts.length - 1 && cut && nv.startsWith(parts[k].trim()));
-                            }
-                            // A row that reads as asked is as good as an exact match. One that only starts that
-                            // way stays below it whatever else speaks for it.
-                            score = Math.max(score, wholeRow ? 30 : 26);
-                            if (!wholeRow) sameStart.add(n.getInt("ref"));
-                        }
-                        else if (cut && wanted.length() >= 20 && v.startsWith(wanted)) score = Math.max(score, 25);
-                        else if (v.equalsIgnoreCase(wanted)) score = Math.max(score, 20);
-                        else if (v.toLowerCase().contains(wanted.toLowerCase())) {
-                            score = Math.max(score, 10);
-                            near.add(v.length() > 60 ? v.substring(0, 60) + "…" : v);
-                        }
-                        if (score > was) matched = v;
-                    }
-                    if (score == 0) continue;
-                    String flags = n.optString("flags", "");
-                    // Something that takes the action beats plain text with the same words, and so does the text of
-                    // a button over a heading: the word "Lap" on the Lap button, not the "Lap" above the lap times.
-                    if (flags.contains("c") || flags.contains("e")) score += 3;
-                    else if (inTappable) score += 2;
-                    if (score > bestScore) {
-                        bestScore = score;
-                        best = n.getInt("ref");
-                        bestLabel = matched;
-                    }
-                }
-            }
-            if (best >= 0 && bestScore < 20 && near.size() > 1) {
+            LabelSearch found = new LabelSearch(items(screen), label, typing);
+            long waited = SystemClock.uptimeMillis() - start;
+            if (found.best != null && found.score < LabelSearch.CALLED && found.near.size() > 1) {
                 // Nothing is called exactly that, and several things contain it: "Delete" must not end up on
                 // "Delete all". Naming them lets the agent pick one.
                 StringBuilder names = new StringBuilder();
                 int shown = 0;
-                for (String v : near) {
+                for (String v : found.near) {
                     if (shown++ == 5) break;
                     names.append(names.length() == 0 ? "" : ", ").append('"').append(v).append('"');
                 }
-                throw new RpcError("label_ambiguous", "nothing is labeled exactly \"" + label + "\", and " + near.size()
+                throw new RpcError("label_ambiguous", "nothing is labeled exactly \"" + label + "\", and " + found.near.size()
                         + " elements contain it: " + names + ". Use the full label or a ref");
             }
-            if (best >= 0 && sameStart.size() > 1 && sameStart.contains(best)) {
+            if (found.best != null && found.sameStart.size() > 1 && found.sameStart.contains(found.best.ref)) {
                 // Several rows start with those words and none goes on the way the label does. Picking the first
                 // could act on another row than the one meant.
-                StringBuilder refs = new StringBuilder();
-                for (int r : sameStart) refs.append(refs.length() == 0 ? "" : ", ").append("@e").append(r);
-                throw new RpcError("label_ambiguous", sameStart.size() + " rows start with \"" + firstPart + "\" (" + refs
+                StringBuilder names = new StringBuilder();
+                for (int r : found.sameStart) names.append(names.length() == 0 ? "" : ", ").append("@e").append(r);
+                throw new RpcError("label_ambiguous", found.sameStart.size() + " rows start with \"" + found.firstPart + "\" (" + names
                         + ") and none reads \"" + label + "\" as a whole. Use the ref of the row you mean");
             }
-            if (best >= 0 && bestScore >= 20) return best;
-            if (SystemClock.uptimeMillis() - start >= timeoutMs) {
+            if (found.equals.size() > 1) {
+                // While one screen slides over another, both can be there with the same button. Look again before
+                // calling it a question.
+                if (waited >= 400) throw new RpcError("label_ambiguous", sameLabel(label, found.equals));
+                events.settle(display, events.now(), 150, 300, 400);
+                SystemClock.sleep(Math.max(50, 400 - (SystemClock.uptimeMillis() - start)));
+                continue;
+            }
+            if (found.best != null && found.score >= LabelSearch.CALLED) return found.best.ref;
+            if (waited >= timeoutMs) {
                 // One element contains the words and is not called that. It is not tapped on a guess: "Remove"
                 // landed on "Remove offline access" both times an agent asked for it. Its ref is one call away.
-                if (best >= 0 && bestLabel != null) {
-                    String shown = bestLabel.length() > 60 ? bestLabel.substring(0, 60) + "…" : bestLabel;
+                if (found.best != null) {
+                    String shown = found.matched.length() > 60 ? found.matched.substring(0, 60) + "…" : found.matched;
                     throw new RpcError("label_near", "nothing is labeled exactly \"" + label + "\". The only element containing it is \""
-                            + shown + "\" (@e" + best + "): use its ref if that is what you mean");
+                            + shown + "\" (@e" + found.best.ref + "): use its ref if that is what you mean");
                 }
                 throw new RpcError("label_not_found", "nothing labeled \"" + label + "\" is on screen");
             }
             events.settle(display, events.now(), 150, 300, 600);
         }
+    }
+
+    /** The elements of a read, the way LabelSearch takes them. */
+    private List<LabelSearch.Item> items(JSONObject screen) throws JSONException {
+        List<LabelSearch.Item> out = new java.util.ArrayList<>();
+        JSONArray windows = screen.getJSONArray("windows");
+        for (int i = 0; i < windows.length(); i++) {
+            JSONArray nodes = windows.getJSONObject(i).getJSONArray("nodes");
+            for (int j = 0; j < nodes.length(); j++) {
+                JSONObject n = nodes.getJSONObject(j);
+                LabelSearch.Item item = new LabelSearch.Item();
+                item.ref = n.getInt("ref");
+                item.window = i;
+                item.depth = n.optInt("depth");
+                item.text = n.optString("text", "");
+                item.desc = n.optString("desc", "");
+                item.hint = n.optString("hint", "");
+                item.flags = n.optString("flags", "");
+                item.inView = n.optInt("w") > 0 && n.optInt("h") > 0;
+                if (n.optBoolean("web")) item.url = linkOf(entryByRef.get(item.ref).node);
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    /** Where a link of a web page leads, or null. */
+    private static String linkOf(AccessibilityNodeInfo n) {
+        Bundle extras = n == null ? null : n.getExtras();
+        CharSequence url = extras == null ? null : extras.getCharSequence("AccessibilityNodeInfo.targetUrl");
+        return url == null || url.length() == 0 ? null : url.toString();
+    }
+
+    /** Says which elements share a label, each with what stands beside it, so that the agent can pick one. */
+    private String sameLabel(String label, List<LabelSearch.Item> equals) {
+        StringBuilder names = new StringBuilder();
+        for (int i = 0; i < equals.size() && i < 8; i++) {
+            LabelSearch.Item item = equals.get(i);
+            names.append(i == 0 ? "" : ", ").append("@e").append(item.ref);
+            String beside = beside(item, equals);
+            if (!beside.isEmpty()) names.append(" (").append(beside).append(')');
+        }
+        if (equals.size() > 8) names.append(" and ").append(equals.size() - 8).append(" more");
+        return equals.size() + " elements are labeled \"" + label + "\": " + names + ". Nothing was done. Use the ref of the one you mean";
+    }
+
+    /**
+     * What tells one of several equal elements from the others: the first words of the largest part of the screen
+     * that holds it and none of the others, or else where it is.
+     */
+    private String beside(LabelSearch.Item item, List<LabelSearch.Item> equals) {
+        java.util.Set<AccessibilityNodeInfo> others = new java.util.HashSet<>();
+        for (LabelSearch.Item other : equals) if (other.ref != item.ref) others.add(entryByRef.get(other.ref).node);
+        AccessibilityNodeInfo self = entryByRef.get(item.ref).node;
+        java.util.Set<String> words = new java.util.LinkedHashSet<>();
+        for (AccessibilityNodeInfo part = self; part != null; part = part.getParent()) {
+            java.util.Set<String> here = new java.util.LinkedHashSet<>();
+            if (!collectBeside(part, others, here, new int[] {0})) break;
+            words = here;
+        }
+        for (String own : labels(self)) words.remove(LabelSearch.squash(own));
+        StringBuilder out = new StringBuilder();
+        int shown = 0;
+        for (String w : words) {
+            if (shown++ == 2) break;
+            out.append(out.length() == 0 ? "" : " | ").append(w.length() > 40 ? w.substring(0, 40) + "…" : w);
+        }
+        if (out.length() > 0) return out.toString();
+        Rect r = new Rect();
+        self.getBoundsInScreen(r);
+        return "at " + r.centerX() + "," + r.centerY();
+    }
+
+    /** Collects what a part of the screen says. False when one of the others is in it, or when it is too large to be a row. */
+    private static boolean collectBeside(AccessibilityNodeInfo n, java.util.Set<AccessibilityNodeInfo> others, java.util.Set<String> out, int[] count) {
+        if (others.contains(n) || ++count[0] > 60) return false;
+        if (n.isVisibleToUser()) for (String label : labels(n)) out.add(LabelSearch.squash(label));
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c != null && !collectBeside(c, others, out, count)) return false;
+        }
+        return true;
     }
 
     /** The screen the last label search looked at. */
@@ -713,17 +691,12 @@ final class Automation {
                 tappable[depth] = n.optString("flags", "").contains("c");
                 for (int d = depth + 1; d < tappable.length; d++) tappable[d] = false;
                 if (!tappable[depth] && !inTappable) continue;
-                String v = squash(n.optString("text", ""));
-                if (v.isEmpty()) v = squash(n.optString("desc", ""));
+                String v = LabelSearch.squash(n.optString("text", ""));
+                if (v.isEmpty()) v = LabelSearch.squash(n.optString("desc", ""));
                 if (!v.isEmpty()) names.add(v.length() > 40 ? v.substring(0, 40) + "…" : v);
             }
         }
         return names;
-    }
-
-    /** Text with every run of whitespace (also no-break and thin spaces) made one space, and trimmed. */
-    private static String squash(String s) {
-        return s.replaceAll("[\\s\\u00a0\\u2000-\\u200b\\u202f\\u3000\\ufeff]+", " ").trim();
     }
 
     // ------------------------------------------------------------------ actions on refs
@@ -745,6 +718,31 @@ final class Automation {
                     + "Opening the app again brings it back to the agent screen");
         }
         return e.node;
+    }
+
+    /**
+     * Makes sure that a ref still stands for what the agent was shown, right before it is acted on. A list can
+     * have moved since the last read, because the owner's data changed or something was still loading, and its
+     * views show other rows then. The screen is read again in that case, which takes the ref along to where its
+     * row is now, or tells that the row is gone.
+     */
+    void confirm(int ref) throws RpcError, JSONException {
+        Entry e = entryByRef.get(ref);
+        if (e == null || e.node == null || e.row == null) return;
+        RefBook.Row was = refs.rowOf(ref);
+        if (was == null || was.identity == null) return;
+        clearCache();
+        if (e.row.refresh() && e.list.refresh() && java.util.Objects.equals(was.where, place(e.row, e.list))) {
+            List<String> now = new java.util.ArrayList<>();
+            rowLabels(e.row, 0, now);
+            if (now.equals(was.labels)) return;
+        }
+        observe(e.display);
+        e = entryByRef.get(ref);
+        if (e.node == null) {
+            throw new RpcError("stale_ref", "@e" + ref + " was in the row \"" + was.identity + "\", and the list has changed since: "
+                    + "that row is no longer where it was. Nothing was done");
+        }
     }
 
     int displayOf(int ref) {
