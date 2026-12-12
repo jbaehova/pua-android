@@ -1,17 +1,18 @@
 name: Site
 
-# Builds the website from docs/ and site/ and publishes it to GitHub Pages. A release tag rebuilds it too, so the
-# landing page shows the new version.
+# Builds the website from docs/ and site/ and publishes it to GitHub Pages. The landing page names the newest release
+# in CHANGELOG.md. It does not wait for the tag: Pages ignores a second deployment of the same commit, so a build for
+# the tag right after one for main changed nothing.
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
       - "docs/**"
+      - "CHANGELOG.md"
       - "scripts/install.*"
       - "assets/demo.gif"
       - ".github/workflows/pages.yml"
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -28,16 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The landing page names the latest release, which is the newest tag.
-          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: site/go.mod
           cache-dependency-path: site/go.sum
       - name: build
         working-directory: site
-        run: go run . -out dist -version "$(git describe --tags --abbrev=0 2>/dev/null || true)"
+        run: go run . -out dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -25,7 +25,7 @@ server:
 
 # Builds the website into site/dist from docs/ and site/. Open site/dist/index.html to look at it.
 site:
-	cd site && go run . -out dist -version $(shell git describe --tags --abbrev=0 2>/dev/null)
+	cd site && go run . -out dist
 
 fmt:
 	gofmt -w cmd internal site
