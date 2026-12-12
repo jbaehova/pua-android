@@ -61,6 +61,47 @@ jobs:
           CGO_ENABLED: "0"
         run: go build -trimpath -ldflags "-s -w -X main.version=ci" -o out/ ./cmd/pua-android
 
+  # The phone-side server is committed as a built jar, and the jar is what runs on people's phones. So it has to be
+  # the code that server/src shows.
+  server:
+    name: phone-side server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "17"
+      - name: the committed jar matches its sources
+        run: server/build.sh --check
+
+  # Installs the latest release the way the README says to, on each system.
+  install:
+    name: install (${{ matrix.os }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shell: sh }
+          - { os: macos-latest, shell: sh }
+          - { os: windows-latest, shell: pwsh }
+          - { os: windows-latest, shell: powershell }
+    steps:
+      - uses: actions/checkout@v4
+      - name: install and run (sh)
+        if: matrix.shell == 'sh'
+        shell: sh
+        run: scripts/check-install.sh
+      - name: install and run (PowerShell 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: scripts/check-install.ps1
+      - name: install and run (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: scripts/check-install.ps1
+
   # The site build fails on a doc that links to a page that does not exist.
   site:
     name: site

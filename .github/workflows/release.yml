@@ -50,3 +50,25 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
           fi
+
+  # Installs the release that was just published, on each system. It is out by now, so a failure here means: fix it
+  # and release again.
+  install:
+    name: install (${{ matrix.os }})
+    needs: release
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      PUA_ANDROID_VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os != 'Windows'
+        run: scripts/check-install.sh
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: scripts/check-install.ps1
