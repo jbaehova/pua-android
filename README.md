@@ -42,6 +42,18 @@ Your phone already has what an agent lacks: your apps, signed in. pua-android co
 
 Other phone tools get at your apps by taking the screen you look at. pua-android gives the agent a display of its own that no screen is attached to, so it does not take your screen, your keyboard or your sound. When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.
 
+## What you can ask
+
+| Ask your agent | It took |
+| --- | --- |
+| Set an alarm for 7:30 on weekdays. | 6 s |
+| Search Coupang for a power bank, sort by lowest price and name the first result that is not an ad. | 16 s |
+| Look up the population of Busan on Wikipedia and save it as a note in Google Keep. | 21 s |
+| Which is rated higher on the Play Store, Signal or Telegram? | 32 s |
+| Find the fastest transit route from Gangnam Station to Seoul Station in Naver Map. | 35 s |
+
+Five of the 176 kinds of task it is tested on, shortened here, with the time one run took through Claude Code on 12 December 2026. The full prompts are in [`bench/tasks.json`](bench/tasks.json).
+
 ## What you do not need
 
 | You do not need | Because |
@@ -50,6 +62,8 @@ Other phone tools get at your apps by taking the screen you look at. pua-android
 | An accessibility permission | Nothing to enable, and the accessibility services you already run keep running. |
 | A special keyboard | Korean and other languages are typed as they are, with your own keyboard left in place. |
 | Node or Python | One binary for macOS, Linux and Windows. The only other thing it needs is `adb`. |
+| Root | The helper has the rights of `adb shell`, no more. |
+| An account or a key | pua-android has no model and no server of its own. It talks to the phone through adb and to your agent over stdio, and connects to nothing else. |
 | Your screen | The agent's apps run on the hidden display, muted. Most things also work while the phone is locked. |
 
 ## Measured
@@ -59,7 +73,7 @@ Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korea
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/benchmark-dark.svg">
-    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks with Claude Code. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner\'s screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
+    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks with Claude Code. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner's screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
   </picture>
 </p>
 

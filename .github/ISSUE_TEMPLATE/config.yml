@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A way around the owner limits, or another security problem
+    url: https://github.com/jbaehova/pua-android/security/advisories/new
+    about: Report it privately, not in a public issue. SECURITY.md says what to include.
+  - name: Something that does not work yet
+    url: https://jbaehova.github.io/pua-android/docs/known-limits/
+    about: Known limits lists what the agent cannot do or see for now, and why.
