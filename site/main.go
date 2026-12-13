@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
@@ -23,7 +24,13 @@ import (
 	"github.com/yuin/goldmark/parser"
 )
 
-const repoURL = "https://github.com/jbaehova/pua-android"
+const (
+	repoURL = "https://github.com/jbaehova/pua-android"
+	// siteURL is where the site is published. GitHub Pages serves it under the repository's name.
+	siteURL  = "https://jbaehova.github.io/pua-android/"
+	sitePath = "/pua-android/"
+	rawURL   = "https://raw.githubusercontent.com/jbaehova/pua-android/main/"
+)
 
 // The docs in reading order. A file in docs/ that is missing here fails the build, so a new page cannot be
 // forgotten.
@@ -54,6 +61,7 @@ type navGroup struct {
 
 type page struct {
 	Root      string // path from this page to the site root, "" or "../../"
+	URL       string // the page's own address, empty for a page that search engines should leave out
 	Title     string
 	Summary   string
 	Version   string
@@ -66,6 +74,7 @@ type page struct {
 	Next      *doc
 	Docs      []*doc
 	IsLanding bool
+	Data      template.HTML // what the landing page says about itself to search engines
 	Parts     []part
 	Lines     string // lines of code in the binary and the phone-side server, tests not counted
 	News      []release
@@ -323,12 +332,27 @@ func build(root, out, version string) error {
 	landing.Releases = len(news)
 	landing.Title = "pua-android: Phone Use Agent for Android"
 	landing.Summary = "Your coding agent uses the apps on your own Android phone, on a screen you do not see, while you keep using the phone."
+	landing.URL = siteURL
+	if landing.Data, err = structuredData(landing.Summary, version); err != nil {
+		return err
+	}
 	if err := render("index.html", "landing.html", landing); err != nil {
+		return err
+	}
+
+	// GitHub Pages shows this page for any address under the site that is not there, at any depth, so its links
+	// start from the site's own path.
+	missing := base
+	missing.Root = sitePath
+	missing.Title = "Page not found"
+	missing.Summary = "There is no page at this address."
+	if err := render("404.html", "missing.html", missing); err != nil {
 		return err
 	}
 
 	index := base
 	index.Root = "../"
+	index.URL = siteURL + "docs/"
 	index.Title = "Docs"
 	index.Summary = "Install pua-android, connect an agent, set its limits, and read what was measured."
 	if err := render("docs/index.html", "docs.html", index); err != nil {
@@ -338,6 +362,7 @@ func build(root, out, version string) error {
 	for i, d := range docs {
 		p := base
 		p.Root = "../../"
+		p.URL = siteURL + "docs/" + d.Slug + "/"
 		p.Title = d.Title
 		p.Summary = d.Summary
 		p.Doc = d
@@ -354,25 +379,90 @@ func build(root, out, version string) error {
 
 	// Static files, the demo, and the install scripts, so the short address on the landing page works.
 	copies := map[string]string{
-		"site/static/style.css":   "style.css",
-		"site/static/site.js":     "site.js",
-		"site/static/favicon.svg": "favicon.svg",
-		"site/static/og.png":      "og.png",
-		"assets/demo.gif":         "demo.gif",
-		"scripts/install.sh":      "install.sh",
-		"scripts/install.ps1":     "install.ps1",
+		"site/static/style.css":            "style.css",
+		"site/static/site.js":              "site.js",
+		"site/static/favicon.svg":          "favicon.svg",
+		"site/static/og.png":               "og.png",
+		"site/static/apple-touch-icon.png": "apple-touch-icon.png",
+		"assets/demo.gif":                  "demo.gif",
+		"scripts/install.sh":               "install.sh",
+		"scripts/install.ps1":              "install.ps1",
 	}
 	for from, to := range copies {
 		if err := copyFile(filepath.Join(root, from), filepath.Join(out, to)); err != nil {
 			return err
 		}
 	}
+	if err := os.WriteFile(filepath.Join(out, "sitemap.xml"), sitemap(docs), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "llms.txt"), llmsTxt(landing.Summary, nav), 0o644); err != nil {
+		return err
+	}
 	// GitHub Pages runs Jekyll over a site unless this file is there.
 	if err := os.WriteFile(filepath.Join(out, ".nojekyll"), nil, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("site: %d pages in %s\n", len(docs)+2, out)
+	fmt.Printf("site: %d pages in %s\n", len(docs)+3, out)
 	return nil
+}
+
+// structuredData describes the project to search engines, as a script element for the landing page.
+func structuredData(summary, version string) (template.HTML, error) {
+	b, err := json.Marshal(map[string]any{
+		"@context":            "https://schema.org",
+		"@type":               "SoftwareApplication",
+		"name":                "pua-android",
+		"alternateName":       "Phone Use Agent for Android",
+		"description":         summary,
+		"url":                 siteURL,
+		"image":               siteURL + "og.png",
+		"applicationCategory": "DeveloperApplication",
+		"operatingSystem":     "macOS, Linux, Windows",
+		"softwareVersion":     strings.TrimPrefix(version, "v"),
+		"license":             "https://www.apache.org/licenses/LICENSE-2.0",
+		"codeRepository":      repoURL,
+		"downloadUrl":         repoURL + "/releases/latest",
+		"offers":              map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+	})
+	if err != nil {
+		return "", err
+	}
+	// json.Marshal escapes <, > and &, so the text cannot close the element it sits in.
+	return template.HTML(`<script type="application/ld+json">` + string(b) + `</script>`), nil
+}
+
+// sitemap lists every page for search engines.
+func sitemap(docs []*doc) []byte {
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	urls := []string{siteURL, siteURL + "docs/"}
+	for _, d := range docs {
+		urls = append(urls, siteURL+"docs/"+d.Slug+"/")
+	}
+	for _, u := range urls {
+		fmt.Fprintf(&b, "  <url><loc>%s</loc></url>\n", u)
+	}
+	b.WriteString("</urlset>\n")
+	return b.Bytes()
+}
+
+// llmsTxt is the index an agent reads when it is sent to the site: every page with one line on what is in it.
+// The links go to the Markdown in the repository, which an agent reads more cheaply than a web page.
+func llmsTxt(summary string, nav []navGroup) []byte {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "# pua-android\n\n> Phone Use Agent for Android. %s\n\n", summary)
+	b.WriteString("pua-android is an MCP server and a command line tool: one binary on the computer, nothing to install on the phone. ")
+	b.WriteString("To set it up for a user, follow Install and then Quick start. Read Safety and limits before acting on a phone.\n")
+	for _, g := range nav {
+		fmt.Fprintf(&b, "\n## %s\n\n", g.Name)
+		for _, d := range g.Docs {
+			fmt.Fprintf(&b, "- [%s](%sdocs/%s.md): %s\n", d.Title, rawURL, d.Slug, d.Summary)
+		}
+	}
+	fmt.Fprintf(&b, "\n## Project\n\n- [Source](%s): the repository\n- [Changelog](%sCHANGELOG.md): what changed in each release\n", repoURL, rawURL)
+	return b.Bytes()
 }
 
 func newDoc(slug, group, html string, known map[string]bool) (*doc, error) {

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="docs">
+<div id="w">
+{{template "topbar" .}}
+<div id="c">
+<details class="menu">
+  <summary>Documentation</summary>
+  {{template "sidenav" .}}
+</details>
+<div id="s"><div class="box"><h3>Documentation</h3><div class="box-in">{{template "sidenav" .}}</div></div></div>
+<div id="m" class="prose">
+  <h1>Page not found</h1>
+  <p>There is no page at this address. It may have moved: the pages are listed under <a href="{{.Root}}docs/">Documentation</a>, and the start is <a href="{{.Root}}">the home page</a>.</p>
+</div>
+</div>
+{{template "footer" .}}
+</div>
+</body>
+</html>

@@ -13,12 +13,25 @@
 <p>pua-android connects Claude Code, Codex, Cursor or any agent that speaks MCP to the Android phone you use every day. The agent works in your apps on a second screen that nobody sees, muted. Your screen, your keyboard and your sound stay yours.</p>
 <p>When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.</p>
 
+<h2>What you can ask</h2>
+<table class="t">
+  <tr><th>Ask your agent</th><th class="n">It took</th></tr>
+  <tr><td>Set an alarm for 7:30 on weekdays.</td><td class="n">6 s</td></tr>
+  <tr><td>Search Coupang for a power bank, sort by lowest price and name the first result that is not an ad.</td><td class="n">16 s</td></tr>
+  <tr><td>Look up the population of Busan on Wikipedia and save it as a note in Google Keep.</td><td class="n">21 s</td></tr>
+  <tr><td>Which is rated higher on the Play Store, Signal or Telegram?</td><td class="n">32 s</td></tr>
+  <tr><td>Find the fastest transit route from Gangnam Station to Seoul Station in Naver Map.</td><td class="n">35 s</td></tr>
+</table>
+<p class="cap">Five of the 176 kinds of task it is tested on, shortened here, with the time one run took through Claude Code on 12 December 2026. <a href="{{.Repo}}/blob/main/bench/tasks.json">The full prompts</a>.</p>
+
 <h2>What you do not need</h2>
 <ul>
   <li><b>An app on the phone.</b> There is no APK. The computer pushes a small helper over adb, and it exits when the session ends.</li>
   <li><b>An accessibility permission.</b> Nothing to enable, and the accessibility services you already run keep running.</li>
   <li><b>A special keyboard.</b> 한글 goes in as it is, with your own keyboard left in place.</li>
   <li><b>Node or Python.</b> One binary for macOS, Linux and Windows. The only other thing it needs is adb.</li>
+  <li><b>Root.</b> The helper has the rights of adb shell, no more.</li>
+  <li><b>An account or a key.</b> pua-android has no model and no server of its own. It talks to the phone through adb and to your agent, and connects to nothing else.</li>
   <li><b>Your screen.</b> You keep using the phone, and most things also work while it is locked.</li>
 </ul>
 

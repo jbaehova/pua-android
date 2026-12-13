@@ -3,12 +3,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .IsLanding}}{{.Title}}{{else}}{{.Title}} | pua-android{{end}}</title>
 <meta name="description" content="{{.Summary}}">
-<meta property="og:title" content="{{.Title}}">
+{{if .URL}}<link rel="canonical" href="{{.URL}}">
+<meta property="og:url" content="{{.URL}}">
+{{else}}<meta name="robots" content="noindex">
+{{end}}<meta property="og:site_name" content="pua-android">
+<meta property="og:title" content="{{if .IsLanding}}{{.Title}}{{else}}{{.Title}} | pua-android{{end}}">
 <meta property="og:description" content="{{.Summary}}">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://jbaehova.github.io/pua-android/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Your agent uses your phone. So do you. A pen sketch of the Android robot as a marionette.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{{.Root}}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{.Root}}apple-touch-icon.png">
+{{.Data}}
 <link rel="stylesheet" href="{{.Root}}style.css">
 {{end}}
 
