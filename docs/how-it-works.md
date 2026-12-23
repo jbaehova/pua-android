@@ -40,7 +40,7 @@ Much of the gap in the [benchmark](benchmark.md) comes from doing less:
 
 The usual way to drive a phone from a computer is to put the phone's stock command line tools in a row: one to dump the screen, one to tap, one to take a picture, and a fixed pause between them. pua-android is not built that way. A phone that someone is using at the same time asks for things that row does not do: a display of its own, knowing when a screen is ready, and telling the agent only what changed.
 
-It borrows two things. `adb` is the cable to the phone, and the MCP SDK is how it speaks to the agent: the Go module has no other direct dependency. What sits between them is this project's own code, about five thousand lines of Java on the phone and as many of Go on the computer, tests not counted.
+It borrows two things. `adb` is the cable to the phone, and the MCP SDK is how it speaks to the agent: the Go module has no other direct dependency. What sits between them is this project's own code, about ten and a half thousand lines, a little more than half of it Java on the phone and the rest Go on the computer, tests not counted.
 
 ### On the phone
 

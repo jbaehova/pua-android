@@ -40,7 +40,7 @@
 
 Your phone already has what an agent lacks: your apps, signed in. pua-android connects Claude Code, Codex, Cursor or any other agent that speaks MCP to that phone.
 
-Other phone tools get at your apps by taking the screen you look at. pua-android gives the agent a display of its own that no screen is attached to, so it does not take your screen, your keyboard or your sound. When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.
+Many phone tools get at your apps by taking the screen you look at. pua-android gives the agent a display of its own that no screen is attached to, so it does not take your screen, your keyboard or your sound. When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.
 
 ## What you can ask
 
@@ -77,7 +77,7 @@ Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korea
   </picture>
 </p>
 
-Under a third of the time of the next fastest, and the fewest model calls and input tokens. It was also the only one that left the owner's screen alone, which is no surprise: the others work on the screen you look at, by design.
+Under a third of the time of the next fastest, and the fewest model calls and input tokens. Of the seven it was also the only one that left the owner's screen alone, which is no surprise: the other six work on the screen you look at, by design. A few other projects give the agent a hidden screen too. They were not measured.
 
 | Also measured | What came out |
 | --- | --- |
