@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jbaehova/pua-android",
+  "title": "pua-android",
+  "description": "Let a coding agent use the apps on your Android phone, on a hidden screen, while you keep using it.",
+  "version": "0.1.34",
+  "websiteUrl": "https://jbaehova.github.io/pua-android/docs/install/",
+  "repository": {
+    "url": "https://github.com/jbaehova/pua-android",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://jbaehova.github.io/pua-android/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"]
+    }
+  ]
+}
