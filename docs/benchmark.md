@@ -4,7 +4,7 @@ Everything measured so far, on one phone: a Galaxy S25 with One UI 9 and Android
 
 ## Six everyday tasks, seven tools, two agents
 
-An alarm, a timer, dark mode, a note with Korean text, a calendar event and a calculation, in system apps. The best known tools that let an agent drive an Android phone over MCP, as of December 2026, did the same six, with the same prompts, on the same phone, in one night: first with Claude Code (Opus, high effort), then with Codex (gpt-6.2-sol, high effort). The agent had only the tool's MCP server, nothing else. Every run of every tool finished its task.
+An alarm, a timer, dark mode, a note with Korean text, a calendar event and a calculation, in system apps. Seven tools that let an agent drive an Android phone over MCP did the same six, with the same prompts, on the same phone, in one night: first with Claude Code (Opus, high effort), then with Codex (gpt-6.2-sol, high effort). The agent had only the tool's MCP server, nothing else. Every run of every tool finished its task.
 
 | Six tasks, Claude Code | Wall time | Model calls | Input tokens |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ What the numbers say:
 - pua-android took 67 s where the next fastest took 216 s with Claude Code, and 123 s against 247 s with Codex. It also used the fewest model calls and input tokens with both agents.
 - The Korean note is where the others lose most. Android-MCP and android-pilot type only Latin text by themselves, and their agents found other ways in, such as sending the text to Keep through a shell command. pua-android types Korean with the phone's own keyboard.
 - The calendar event is the other one. pua-android opens the event form already filled in. android-pilot's agent did the same through its shell tool, and was the second fastest at that task with Claude Code.
-- Every other tool works on the screen the owner looks at, by design, so all 72 of their runs took the owner's screen. pua-android works on its own hidden display: 0 of 12.
+- Every other tool works on the screen the owner looks at, by design, so all 72 of their runs took the owner's screen. pua-android works on its own hidden display: 0 of 12. Projects that also give the agent a hidden screen were not measured.
 
 What each tool is and what it leaves on the phone:
 
