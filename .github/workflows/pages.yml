@@ -11,7 +11,8 @@ on:
       - "docs/**"
       - "CHANGELOG.md"
       - "scripts/install.*"
-      - "assets/demo.gif"
+      - "assets/demo.mp4"
+      - "assets/demo-poster.jpg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

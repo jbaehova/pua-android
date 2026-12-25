@@ -168,8 +168,8 @@ pua-android is not a wrapper around the phone's stock command line tools. `adb` 
 
 ### A real run
 
-<p align="center"><img src="assets/demo.gif" width="400" alt="Left: the owner's screen with a stopwatch that keeps running. Right: the agent's hidden screen, where Claude Code works out a tip split in Calculator and then opens a Wikipedia page."></p>
-<p align="center"><sub>Claude Code at work. The stopwatch on the owner's screen keeps running, untouched.</sub></p>
+<p align="center"><a href="https://jbaehova.github.io/pua-android/demo.mp4"><img src="assets/demo.webp" width="400" alt="Left: the owner's screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where Claude Code finds the fastest route from Gangnam Station to Seoul Station in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></a></p>
+<p align="center"><sub>Claude Code at work for 2 min 52 s, on a Galaxy S25. The videos on the owner's screen (swiped by a script here) go on, untouched. <a href="https://jbaehova.github.io/pua-android/demo.mp4">Larger and slower, as a video</a>.</sub></p>
 
 ## Docs
 

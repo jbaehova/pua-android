@@ -183,6 +183,11 @@ th { background: var(--bar); }
   .scene ~ .scene { display: none; }
 }
 
+/* ---- the recording ---- */
+.run { margin: 6px 0 12px; max-width: 420px; }
+.run video { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--paper); }
+.run figcaption { margin-top: 6px; font-size: 11px; line-height: 1.45; color: var(--mute); }
+
 /* ---- the bottom of every page ---- */
 #ft { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; font-size: 11px; color: var(--mute); }
 #ft p { margin-bottom: 3px; }

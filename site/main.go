@@ -384,7 +384,8 @@ func build(root, out, version string) error {
 		"site/static/favicon.svg":          "favicon.svg",
 		"site/static/og.png":               "og.png",
 		"site/static/apple-touch-icon.png": "apple-touch-icon.png",
-		"assets/demo.gif":                  "demo.gif",
+		"assets/demo.mp4":                  "demo.mp4",
+		"assets/demo-poster.jpg":           "demo-poster.jpg",
 		"scripts/install.sh":               "install.sh",
 		"scripts/install.ps1":              "install.ps1",
 	}
