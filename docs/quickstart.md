@@ -27,7 +27,7 @@ claude mcp add --scope user pua-android -- pua-android mcp     # Claude Code
 codex mcp add pua-android -- pua-android mcp                   # Codex
 ```
 
-For Cursor and any other agent that takes an MCP server config:
+For any other agent that takes an MCP server config:
 
 ```json
 {
@@ -39,6 +39,8 @@ For Cursor and any other agent that takes an MCP server config:
   }
 }
 ```
+
+An agent without MCP can do the same from a shell: `pua-android help` lists the commands.
 
 An agent started from a desktop icon may not have your shell's PATH: give it the full path of the binary then. With several phones connected, pick one with `pua-android --serial ID mcp` or the `ANDROID_SERIAL` variable.
 

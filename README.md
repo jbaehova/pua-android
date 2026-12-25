@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Phone Use Agent for Android.</b><br>
-  Your coding agent uses the apps on your own Android phone,<br>
+  Your AI agent uses the apps on your own Android phone,<br>
   on a screen you do not see, while you keep using the phone.
 </p>
 
@@ -38,7 +38,7 @@
 
 ## What it is
 
-Your phone already has what an agent lacks: your apps, signed in. pua-android connects Claude Code, Codex, Cursor or any other agent that speaks MCP to that phone.
+Your phone already has what an agent lacks: your apps, signed in. pua-android connects any AI agent to that phone, over MCP or the command line.
 
 Many phone tools get at your apps by taking the screen you look at. pua-android gives the agent a display of its own that no screen is attached to, so it does not take your screen, your keyboard or your sound. When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.
 
@@ -122,7 +122,7 @@ It checks the phone and adds pua-android to Claude Code and Codex when they are 
 
 The answer is 408, and your screen did not change while it was worked out. If something is not working, `pua-android doctor` checks adb, the phone and the setup, and says how to fix what it finds.
 
-For Cursor and any other agent that takes an MCP server config:
+For any other agent that takes an MCP server config:
 
 ```json
 {
@@ -131,6 +131,8 @@ For Cursor and any other agent that takes an MCP server config:
   }
 }
 ```
+
+An agent without MCP can do the same from a shell: `pua-android help` lists the commands.
 
 More in the [quick start](docs/quickstart.md): adding it to an agent yourself, several phones, and approvals.
 
@@ -148,7 +150,7 @@ pua-android has no model and no account of its own: it is your agent's eyes and 
 ## How it works
 
 ```
-Agent (Claude Code, Codex, Cursor, ...)
+Any AI agent
    |  MCP over stdio, or the CLI
 pua-android on the computer        one Go binary
    |  one socket through adb (USB or Wi-Fi)

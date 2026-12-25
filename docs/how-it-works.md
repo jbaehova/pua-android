@@ -1,7 +1,7 @@
 # How it works
 
 ```
-Agent (Claude Code, Codex, Cursor, ...)
+Any AI agent
    |  MCP over stdio, or the CLI
 pua-android on the computer        one Go binary
    |  one socket through adb (USB or Wi-Fi)

@@ -357,7 +357,7 @@ func build(root, out, version string) error {
 	landing.News = news[:min(5, len(news))]
 	landing.Releases = len(news)
 	landing.Title = "pua-android: Phone Use Agent for Android"
-	landing.Summary = "Your coding agent uses the apps on your own Android phone, on a screen you do not see, while you keep using the phone."
+	landing.Summary = "Your AI agent uses the apps on your own Android phone, on a screen you do not see, while you keep using the phone."
 	landing.URL = siteURL
 	if landing.Data, err = structuredData(landing.Summary, version); err != nil {
 		return err
