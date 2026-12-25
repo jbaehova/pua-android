@@ -18,7 +18,7 @@
 <link rel="icon" href="{{.Root}}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{.Root}}apple-touch-icon.png">
 {{.Data}}
-<link rel="stylesheet" href="{{.Root}}style.css">
+<link rel="stylesheet" href="{{.Root}}{{asset "style.css"}}">
 {{end}}
 
 {{define "topbar"}}
@@ -40,7 +40,7 @@
   <p>Last modified: {{.Modified}}. pua-android is open source under the <a href="{{.Repo}}/blob/main/LICENSE">Apache-2.0</a> license. It is not made by Google or connected to it.</p>
   <p>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons 3.0 Attribution License</a>.</p>
 </div>
-<script src="{{.Root}}site.js" defer></script>
+<script src="{{.Root}}{{asset "site.js"}}" defer></script>
 {{end}}
 
 {{define "sidenav"}}

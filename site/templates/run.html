@@ -4,11 +4,13 @@
   <div class="run-phones">
     <div class="phone-labels" aria-hidden="true"><span>Your screen</span><span>The agent's, hidden</span></div>
     <div class="run-screens">
-      <video controls muted loop playsinline preload="none" width="720" height="754" poster="run-poster.jpg" src="run.mp4" aria-label="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the route in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></video>
+      <video controls muted loop playsinline preload="none" width="720" height="754" poster="{{asset "run-poster.jpg"}}" src="{{asset "run.mp4"}}#t=2.4" aria-label="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the route in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></video>
       <svg viewBox="0 0 720 754" aria-hidden="true">
-        <path class="run-mat" fill-rule="evenodd" d="M-4-4H724V758H-4ZM32 2H316A30 30 0 0 1 346 32V722A30 30 0 0 1 316 752H32A30 30 0 0 1 2 722V32A30 30 0 0 1 32 2ZM404 2H688A30 30 0 0 1 718 32V722A30 30 0 0 1 688 752H404A30 30 0 0 1 374 722V32A30 30 0 0 1 404 2Z"/>
-        <rect x="2" y="2" width="344" height="750" rx="30"/>
-        <rect x="374" y="2" width="344" height="750" rx="30" stroke-dasharray="9 6"/>
+        <path fill="#fff" fill-rule="evenodd" d="M-4-4H724V758H-4ZM32 2H316A30 30 0 0 1 346 32V722A30 30 0 0 1 316 752H32A30 30 0 0 1 2 722V32A30 30 0 0 1 32 2ZM404 2H688A30 30 0 0 1 718 32V722A30 30 0 0 1 688 752H404A30 30 0 0 1 374 722V32A30 30 0 0 1 404 2Z"/>
+        <g fill="none" stroke="#000" stroke-width="3">
+          <rect x="2" y="2" width="344" height="750" rx="30"/>
+          <rect x="374" y="2" width="344" height="750" rx="30" stroke-dasharray="9 6"/>
+        </g>
       </svg>
     </div>
   </div>

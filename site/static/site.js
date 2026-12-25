@@ -32,7 +32,10 @@
     const steps = [...document.querySelectorAll(".run-steps a")].map((a) => ({ a, row: a.closest("tr"), at: parseFloat(a.hash.slice(3)) }));
     const last = steps.at(-1).at;
     let auto = !matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData;
-    run.controls = false;
+    // The address says where to start: at zero the agent's screen is still empty.
+    const start = parseFloat(new URL(run.src).hash.slice(3)) || 0;
+    run.controls = run.loop = false;
+    run.addEventListener("ended", () => { run.currentTime = start; play(); });
     bar.hidden = false;
     const show = () => {
       const s = Math.floor(Math.min(run.currentTime, last) * speed + 0.05);

@@ -112,9 +112,7 @@ th { background: var(--bar); }
 .phone-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 4%; font-size: 10px; color: var(--mute); margin-bottom: 3px; white-space: nowrap; }
 .run-screens { position: relative; }
 .run-screens video { display: block; width: 100%; height: auto; }
-.run-screens svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.run-screens rect { fill: none; stroke: var(--ink); stroke-width: 3; }
-.run-mat { fill: var(--paper); }
+.run-screens svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .run-steps { flex: 1; min-width: 0; padding-top: 18px; }
 .run-steps table { width: 100%; margin-top: 0; }
 .run-steps td, .run-steps th { padding: 3px 6px; }

@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -81,6 +82,21 @@ type page struct {
 	Releases  int
 	Released  string // the day of the release the page names
 	Modified  string // the day the site was built
+}
+
+// Static files, the demo, and the install scripts, so the short address on the landing page works: the name on the
+// site, and the file it comes from.
+var static = map[string]string{
+	"style.css":            "site/static/style.css",
+	"site.js":              "site/static/site.js",
+	"favicon.svg":          "site/static/favicon.svg",
+	"og.png":               "site/static/og.png",
+	"apple-touch-icon.png": "site/static/apple-touch-icon.png",
+	"demo.mp4":             "assets/demo.mp4",
+	"run.mp4":              "assets/run.mp4",
+	"run-poster.jpg":       "assets/run-poster.jpg",
+	"install.sh":           "scripts/install.sh",
+	"install.ps1":          "scripts/install.ps1",
 }
 
 // release is one entry of CHANGELOG.md, as the news on the landing page shows it.
@@ -259,6 +275,16 @@ func build(root, out, version string) error {
 			}
 			return out
 		},
+		// asset is the address of a static file with a mark of what is in it. GitHub Pages lets a browser keep a
+		// file for ten minutes, and a new page with the old stylesheet is a broken page.
+		"asset": func(name string) (string, error) {
+			b, err := os.ReadFile(filepath.Join(root, static[name]))
+			if err != nil {
+				return "", err
+			}
+			sum := sha256.Sum256(b)
+			return fmt.Sprintf("%s?v=%x", name, sum[:5]), nil
+		},
 	}
 	tmpl, err := template.New("site").Funcs(funcs).ParseGlob(filepath.Join(root, "site", "templates", "*.html"))
 	if err != nil {
@@ -377,20 +403,7 @@ func build(root, out, version string) error {
 		}
 	}
 
-	// Static files, the demo, and the install scripts, so the short address on the landing page works.
-	copies := map[string]string{
-		"site/static/style.css":            "style.css",
-		"site/static/site.js":              "site.js",
-		"site/static/favicon.svg":          "favicon.svg",
-		"site/static/og.png":               "og.png",
-		"site/static/apple-touch-icon.png": "apple-touch-icon.png",
-		"assets/demo.mp4":                  "demo.mp4",
-		"assets/run.mp4":                   "run.mp4",
-		"assets/run-poster.jpg":            "run-poster.jpg",
-		"scripts/install.sh":               "install.sh",
-		"scripts/install.ps1":              "install.ps1",
-	}
-	for from, to := range copies {
+	for to, from := range static {
 		if err := copyFile(filepath.Join(root, from), filepath.Join(out, to)); err != nil {
 			return err
 		}
