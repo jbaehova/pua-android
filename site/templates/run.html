@@ -1,0 +1,33 @@
+{{define "run"}}
+<p>Asked: <b>Find the fastest public transit route from Gangnam Station to Seoul Station in Naver Map, then draw it as a line map on excalidraw.com.</b></p>
+<figure class="run">
+  <div class="run-phones">
+    <div class="phone-labels" aria-hidden="true"><span>Your screen</span><span>The agent's, hidden</span></div>
+    <div class="run-screens">
+      <video controls muted loop playsinline preload="none" width="720" height="754" poster="run-poster.jpg" src="run.mp4" aria-label="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the route in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></video>
+      <svg viewBox="0 0 720 754" aria-hidden="true">
+        <path class="run-mat" fill-rule="evenodd" d="M-4-4H724V758H-4ZM32 2H316A30 30 0 0 1 346 32V722A30 30 0 0 1 316 752H32A30 30 0 0 1 2 722V32A30 30 0 0 1 32 2ZM404 2H688A30 30 0 0 1 718 32V722A30 30 0 0 1 688 752H404A30 30 0 0 1 374 722V32A30 30 0 0 1 404 2Z"/>
+        <rect x="2" y="2" width="344" height="750" rx="30"/>
+        <rect x="374" y="2" width="344" height="750" rx="30" stroke-dasharray="9 6"/>
+      </svg>
+    </div>
+  </div>
+  <div class="run-steps">
+    <table class="t">
+      <tr><th class="n">At</th><th>The agent</th></tr>
+      <tr><td class="n"><a href="demo.mp4#t=0.7">0:02</a></td><td>Opens Naver Map</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=3.7">0:11</a></td><td>Sorts by shortest time</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=5.7">0:17</a></td><td>Opens the 34 min route</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=8.0">0:24</a></td><td>Reads the stops</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=10.7">0:32</a></td><td>Opens excalidraw.com</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=15.3">0:46</a></td><td>Draws the two lines</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=24.3">1:13</a></td><td>Adds twelve stations</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=36.3">1:49</a></td><td>Writes their names</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=48.7">2:26</a></td><td>Adds fare and times</td></tr>
+      <tr><td class="n"><a href="demo.mp4#t=57.3">2:52</a></td><td>Done</td></tr>
+    </table>
+    <p class="run-bar" hidden><button type="button">Play</button> <span></span></p>
+    <figcaption>Fig. 1. Claude Code on a Galaxy S25, shown at three times the speed. Your screen goes on with its videos, which a script swipes here.</figcaption>
+  </div>
+</figure>
+{{end}}

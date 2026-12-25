@@ -251,7 +251,7 @@ func build(root, out, version string) error {
 
 	funcs := template.FuncMap{
 		"thousands": thousands,
-		// seq counts from 0 to n-1, for the grids of dots.
+		// seq counts from 0 to n-1, for the rows of squares.
 		"seq": func(n int) []int {
 			out := make([]int, n)
 			for i := range out {
@@ -385,7 +385,8 @@ func build(root, out, version string) error {
 		"site/static/og.png":               "og.png",
 		"site/static/apple-touch-icon.png": "apple-touch-icon.png",
 		"assets/demo.mp4":                  "demo.mp4",
-		"assets/demo-poster.jpg":           "demo-poster.jpg",
+		"assets/run.mp4":                   "run.mp4",
+		"assets/run-poster.jpg":            "run-poster.jpg",
 		"scripts/install.sh":               "install.sh",
 		"scripts/install.ps1":              "install.ps1",
 	}

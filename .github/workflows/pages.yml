@@ -12,7 +12,8 @@ on:
       - "CHANGELOG.md"
       - "scripts/install.*"
       - "assets/demo.mp4"
-      - "assets/demo-poster.jpg"
+      - "assets/run.mp4"
+      - "assets/run-poster.jpg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

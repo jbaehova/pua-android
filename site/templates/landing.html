@@ -8,16 +8,12 @@
 <div id="m">
 
 <h2>What is it?</h2>
-{{template "stage" .}}
 <p><b>Your agent uses your phone. So do you.</b></p>
 <p>pua-android connects Claude Code, Codex, Cursor or any agent that speaks MCP to the Android phone you use every day. The agent works in your apps on a second screen that nobody sees, muted. Your screen, your keyboard and your sound stay yours.</p>
 <p>When a step is yours (a login, a payment, a one-time code), it hands the app over to your screen, and goes on from the same place when you are done.</p>
 
-<h2>A real run</h2>
-<figure class="run" id="run">
-  <video controls muted loop playsinline preload="none" width="720" height="900" poster="demo-poster.jpg" src="demo.mp4" aria-label="Left: the owner's screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds a route in Naver Map and draws it as a line map on excalidraw.com."></video>
-  <figcaption>Fig. 2. Claude Code finds a route in Naver Map and draws it, station by station, in 2 min 52 s, shown at three times the speed. The owner's screen goes on with its videos, swiped by a script here. Galaxy S25, 25 December 2026.</figcaption>
-</figure>
+<h2 id="run">A real run</h2>
+{{template "run" .}}
 
 <h2>What you can ask</h2>
 <table class="t">
@@ -49,7 +45,7 @@
   <tr><th scope="row">Input tokens</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:2.5%"></i><b>0.23M</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:15.4%"></i><b>1.44M</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:68.7%"></i><b>6.44M</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:6.1%"></i><b>0.57M</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:19.6%"></i><b>1.84M</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>9.37M</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:30.6%"></i><b>2.87M</b></span></div></td></tr>
   <tr><th scope="row">Runs that took your screen</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><span class="pips">{{range seq 6}}<i></i>{{end}}</span><b>0 of 6</b></span></div><div class="bar-row"><span>the others</span><span class="tr"><span class="pips on">{{range seq 6}}<i></i>{{end}}</span><b>6 of 6</b></span></div></td></tr>
 </table>
-<p class="cap">Fig. 3. Totals for the six tasks, one run of each, December 2026. The other six work on the screen you look at, by design. Projects that also use a hidden screen were not measured.</p>
+<p class="cap">Fig. 2. Totals for the six tasks, one run of each, December 2026. The other six work on the screen you look at, by design. Projects that also use a hidden screen were not measured.</p>
 <ul>
   <li>Through Codex as the agent: 123 s for pua-android, against 247 s for the next fastest and up to 775 s.</li>
   <li>176 kinds of task: Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop.</li>
