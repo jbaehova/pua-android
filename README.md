@@ -28,13 +28,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jbaehova/pua-android?color=111111" alt="Apache-2.0 license"></a>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screens-dark.gif">
-    <img src="assets/screens-light.gif" width="440" alt="Two phone screens side by side. On the left, your screen keeps playing a video. On the right, the agent's hidden screen finds a ramen place on a map, saves a dinner to the calendar and adds two items to a shopping list, with the tool calls it makes listed below.">
-  </picture>
-</p>
-<p align="center"><sub>An illustration of three requests, with the tool calls the agent makes. A recording of a real run is <a href="#a-real-run">further down</a>.</sub></p>
+<p align="center"><a href="https://jbaehova.github.io/pua-android/demo.mp4"><img src="assets/demo.webp" width="440" alt="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the fastest route from Gangnam Station to Seoul Station in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></a></p>
+<p align="center"><sub>A real run on a Galaxy S25: 2 min 52 s, shown at five times the speed. A script swipes the videos on the left. <a href="https://jbaehova.github.io/pua-android/demo.mp4">Larger and slower, as a video</a>.</sub></p>
 
 ## What it is
 
@@ -52,7 +47,7 @@ Many phone tools get at your apps by taking the screen you look at. pua-android 
 | Which is rated higher on the Play Store, Signal or Telegram? | 32 s |
 | Find the fastest transit route from Gangnam Station to Seoul Station in Naver Map. | 35 s |
 
-Five of the 176 kinds of task it is tested on, shortened here, with the time one run took through Claude Code on 12 December 2026. The full prompts are in [`bench/tasks.json`](bench/tasks.json).
+Five of the 176 kinds of task it is tested on, shortened here, with the time one run took on 12 December 2026. The full prompts are in [`bench/tasks.json`](bench/tasks.json).
 
 ## What you do not need
 
@@ -68,12 +63,12 @@ Five of the 176 kinds of task it is tested on, shortened here, with the time one
 
 ## Measured
 
-Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), done by Claude Code through each of seven tools that let an agent drive an Android phone over MCP. Same phone, same prompts, one night in December 2026. Every tool finished every task.
+Six everyday tasks in system apps (an alarm, a timer, dark mode, a note in Korean, a calendar event, a calculation), done through each of seven tools that let an agent drive an Android phone over MCP. Same agent, same phone, same prompts, one night in December 2026. Every tool finished every task.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/benchmark-dark.svg">
-    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks with Claude Code. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner's screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
+    <img src="assets/benchmark-light.svg" width="860" alt="Totals for six tasks. Wall time: pua-android 67 seconds, the other six tools 216 to 468. Model calls: 24, against 50 to 203. Input tokens: 0.23 million, against 0.57 to 9.37 million. Runs that took over the owner's screen: 0 of 6 for pua-android, 6 of 6 for each of the others.">
   </picture>
 </p>
 
@@ -81,11 +76,11 @@ Under a third of the time of the next fastest, and the fewest model calls and in
 
 | Also measured | What came out |
 | --- | --- |
-| **A second agent** | The same seven tools through Codex: 123 s for pua-android, against 247 s for the next fastest and up to 775 s. |
-| **176 kinds of task** | Settings, web forms, long pages, maps, drags, shopping that must not buy. Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop. |
+| **A second agent** | The same seven tools through a different agent: 123 s for pua-android, against 247 s for the next fastest and up to 775 s. |
+| **176 kinds of task** | Settings, web forms, long pages, maps, drags, shopping that must not buy. Both agents finish 173, and stop at the same three, where the task has to stop. |
 | **What a fix is worth** | Every slow run is read and the tool is fixed, not the prompt. A page that grows as it is scrolled went from 127 s and 24 model calls to 23 s and 4. |
 
-These are small samples on one phone, a Galaxy S25. [All the numbers and the method](docs/benchmark.md) are in the docs, and the harness is in [`bench/`](bench/) so you can run it on yours.
+These are small samples on one phone, a Galaxy S25. [All the numbers, the agents and the method](docs/benchmark.md) are in the docs, and the harness is in [`bench/`](bench/) so you can run it on yours.
 
 ## Install
 
@@ -116,13 +111,13 @@ Then two things on your side:
 pua-android setup
 ```
 
-It checks the phone and adds pua-android to Claude Code and Codex when they are installed. Then ask your agent:
+It checks the phone, adds pua-android to the agents it finds on your computer, and prints the config for any other. Then ask your agent:
 
 > Open the calculator on my phone and work out 12 times 34.
 
 The answer is 408, and your screen did not change while it was worked out. If something is not working, `pua-android doctor` checks adb, the phone and the setup, and says how to fix what it finds.
 
-For any other agent that takes an MCP server config:
+To add it yourself, to any agent that takes an MCP server config:
 
 ```json
 {
@@ -134,7 +129,7 @@ For any other agent that takes an MCP server config:
 
 An agent without MCP can do the same from a shell: `pua-android help` lists the commands.
 
-More in the [quick start](docs/quickstart.md): adding it to an agent yourself, several phones, and approvals.
+More in the [quick start](docs/quickstart.md): adding it with a command, several phones, and approvals.
 
 ## Before you connect your phone
 
@@ -167,11 +162,6 @@ pua-android is not a wrapper around the phone's stock command line tools. `adb` 
 - **It checks its own actions.** A scroll that moved nothing and a text the app did not keep are caught on the phone, before the agent is told.
 
 [Built, not wrapped](docs/how-it-works.md#built-not-wrapped) goes through the parts and why each one is there.
-
-### A real run
-
-<p align="center"><a href="https://jbaehova.github.io/pua-android/demo.mp4"><img src="assets/demo.webp" width="400" alt="Left: the owner's screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where Claude Code finds the fastest route from Gangnam Station to Seoul Station in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></a></p>
-<p align="center"><sub>Claude Code at work for 2 min 52 s, on a Galaxy S25. The videos on the owner's screen (swiped by a script here) go on, untouched. <a href="https://jbaehova.github.io/pua-android/demo.mp4">Larger and slower, as a video</a>.</sub></p>
 
 ## Docs
 

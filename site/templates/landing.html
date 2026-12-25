@@ -24,7 +24,7 @@
   <tr><td>Which is rated higher on the Play Store, Signal or Telegram?</td><td class="n">32 s</td></tr>
   <tr><td>Find the fastest transit route from Gangnam Station to Seoul Station in Naver Map.</td><td class="n">35 s</td></tr>
 </table>
-<p class="cap">Five of the 176 kinds of task it is tested on, shortened here, with the time one run took through Claude Code on 12 December 2026. <a href="{{.Repo}}/blob/main/bench/tasks.json">The full prompts</a>.</p>
+<p class="cap">Five of the 176 kinds of task it is tested on, shortened here, with the time one run took on 12 December 2026. <a href="{{.Repo}}/blob/main/bench/tasks.json">The full prompts</a>.</p>
 
 <h2>What you do not need</h2>
 <ul>
@@ -38,7 +38,7 @@
 </ul>
 
 <h2>Benchmark</h2>
-<p>Six everyday tasks in system apps: an alarm, a timer, dark mode, a note in Korean, a calendar event and a calculation. Seven tools that let an agent drive an Android phone did them with Claude Code as the agent, on the same phone, with the same prompts, in one night. Every tool finished every task.</p>
+<p>Six everyday tasks in system apps: an alarm, a timer, dark mode, a note in Korean, a calendar event and a calculation. Seven tools that let an agent drive an Android phone did them with the same agent, on the same phone, with the same prompts, in one night. Every tool finished every task.</p>
 <table class="t chart">
   <tr><th scope="row">Wall time</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:14.3%"></i><b>67 s</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:46.2%"></i><b>216 s</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:58.1%"></i><b>272 s</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:60.7%"></i><b>284 s</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:75.0%"></i><b>351 s</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:93.2%"></i><b>436 s</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>468 s</b></span></div></td></tr>
   <tr><th scope="row">Model calls</th><td><div class="bar-row"><span>pua-android</span><span class="tr"><i class="us" style="--v:11.8%"></i><b>24</b></span></div><div class="bar-row"><span>mobile-mcp</span><span class="tr"><i class="them" style="--v:24.6%"></i><b>50</b></span></div><div class="bar-row"><span>agent-device</span><span class="tr"><i class="them" style="--v:50.2%"></i><b>102</b></span></div><div class="bar-row"><span>android-pilot</span><span class="tr"><i class="them" style="--v:27.6%"></i><b>56</b></span></div><div class="bar-row"><span>Android-MCP</span><span class="tr"><i class="them" style="--v:34.0%"></i><b>69</b></span></div><div class="bar-row"><span>Appium MCP</span><span class="tr"><i class="them" style="--v:100.0%"></i><b>203</b></span></div><div class="bar-row"><span>Maestro</span><span class="tr"><i class="them" style="--v:37.9%"></i><b>77</b></span></div></td></tr>
@@ -47,11 +47,11 @@
 </table>
 <p class="cap">Fig. 2. Totals for the six tasks, one run of each, December 2026. The other six work on the screen you look at, by design. Projects that also use a hidden screen were not measured.</p>
 <ul>
-  <li>Through Codex as the agent: 123 s for pua-android, against 247 s for the next fastest and up to 775 s.</li>
-  <li>176 kinds of task: Claude Code and Codex both finish 173, and stop at the same three, where the task has to stop.</li>
+  <li>Through a second agent: 123 s for pua-android, against 247 s for the next fastest and up to 775 s.</li>
+  <li>176 kinds of task: both agents finish 173, and stop at the same three, where the task has to stop.</li>
   <li>Every slow run is read, and the tool is fixed, not the prompt. A page that grows as it is scrolled went from 127 s to 23 s.</li>
 </ul>
-<p>These are small samples on one phone, a Galaxy S25. <a href="docs/benchmark/">All the numbers and the method</a>.</p>
+<p>These are small samples on one phone, a Galaxy S25. <a href="docs/benchmark/">All the numbers, the agents and the method</a>.</p>
 
 <h2>Built, not wrapped</h2>
 <p>This is not a wrapper around the phone's stock tools. adb is only the cable, and the MCP SDK is the one dependency. What sits between them was written here, for a phone that someone else is using at the same time.</p>

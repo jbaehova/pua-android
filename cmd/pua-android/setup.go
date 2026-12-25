@@ -82,10 +82,10 @@ func setup(serial string, printOnly bool) error {
 		fmt.Println("   No agent with an MCP command line was found (looked for claude and codex).")
 	} else {
 		fmt.Println("   Your agent asks you before each action on the phone until you allow these tools in it. The README says")
-		fmt.Println("   how, under Approvals. Codex without a user to ask (codex exec) needs that step.")
+		fmt.Println("   how, under Approvals. An agent that runs with nobody to ask needs that step.")
 	}
 	fmt.Printf(`
-   For Cursor and other agents, add this to their MCP settings:
+   For any other agent, add this to its MCP settings:
 
    {
      "mcpServers": {

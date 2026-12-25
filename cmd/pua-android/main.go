@@ -34,7 +34,7 @@ const usage = `pua-android %s: Phone Use Agent for Android
 Usage: pua-android <command> [options]
 
 Commands:
-  setup [--print]              Check the phone and add pua-android to Claude Code and Codex
+  setup [--print]              Check the phone and add pua-android to your agents
   mcp                          Run the MCP server over stdio (what the agents run)
   doctor                       Check the phone and the setup
   observe [--screenshot FILE] [--more N]

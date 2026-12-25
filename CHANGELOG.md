@@ -58,7 +58,7 @@ The first release with an outside contribution: #3 by @spark142857142857, found 
 
 ## v0.1.31 (2026-12-09)
 
-The first release measured with a second agent. All 176 tasks were run through Codex, and Codex reviewed the code.
+The first release measured with a second agent. All 176 tasks were run through it, and it reviewed the code.
 
 **New**
 

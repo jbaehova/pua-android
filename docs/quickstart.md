@@ -4,7 +4,7 @@ From an installed binary to an agent that uses your phone. If `pua-android` is n
 
 ## Set up
 
-One command checks the phone and adds pua-android to Claude Code and Codex when they are installed.
+One command checks the phone, adds pua-android to the agents it finds on your computer, and prints the config for any other.
 
 ```sh
 pua-android setup
@@ -22,12 +22,7 @@ Something not working? `pua-android doctor` checks adb, the phone and the setup,
 
 ## Add it to an agent yourself
 
-```sh
-claude mcp add --scope user pua-android -- pua-android mcp     # Claude Code
-codex mcp add pua-android -- pua-android mcp                   # Codex
-```
-
-For any other agent that takes an MCP server config:
+Any agent that takes an MCP server config takes this:
 
 ```json
 {
@@ -40,13 +35,20 @@ For any other agent that takes an MCP server config:
 }
 ```
 
+Some agents have a command for it:
+
+```sh
+claude mcp add --scope user pua-android -- pua-android mcp
+codex mcp add pua-android -- pua-android mcp
+```
+
 An agent without MCP can do the same from a shell: `pua-android help` lists the commands.
 
 An agent started from a desktop icon may not have your shell's PATH: give it the full path of the binary then. With several phones connected, pick one with `pua-android --serial ID mcp` or the `ANDROID_SERIAL` variable.
 
 ## Approvals
 
-Agents ask you before a tool acts, and that is a good default for a phone. The three tools that only look (`observe`, `wait`, `apps`) say so, and Codex runs those without asking. To let an agent act without a yes each time:
+Agents ask you before a tool acts, and that is a good default for a phone. The three tools that only look (`observe`, `wait`, `apps`) say so, and an agent can run those without asking. How to let it act without a yes each time depends on the agent:
 
 - **Claude Code**: choose "always allow" at the first prompt, or start it with `--allowedTools mcp__pua-android`.
 - **Codex**: add `default_tools_approval_mode = "approve"` under `[mcp_servers.pua-android]` in `~/.codex/config.toml`. `codex exec` has nobody to ask, so there it needs this line.

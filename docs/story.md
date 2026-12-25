@@ -29,7 +29,7 @@ An early version (v0.1.4) did the six tasks in 73 to 80 seconds with about 0.2 m
 did not change in any of 18 runs. Part of that gap is doing less per task: an action answers with only what changed,
 several steps go in one call, and an alarm, a timer or a calendar event opens already filled in.
 Measured again in December against six other tools, with both agents, it took 67 seconds where the next fastest
-took 216 with Claude Code, and 123 against 247 with Codex ([Benchmark](benchmark.md)).
+took 216 with one agent, and 123 against 247 with the other ([Benchmark](benchmark.md)).
 
 ## The method
 
@@ -72,25 +72,25 @@ The rules that came out of incidents like these are in [CONTRIBUTING.md](../CONT
 
 ## A second agent
 
-For the first three days every number came from one agent, Claude Code, which was also the agent the tool was
-built with. A tool can end up fitted to the habits of the one agent that tested it, so the whole set was run again
-through Codex, which had never touched it.
+For the first three days every number came from one agent, which was also the agent the tool was built with. A tool
+can end up fitted to the habits of the one agent that tested it, so the whole set was run again through another, which
+had never touched it. [Benchmark](benchmark.md) names both.
 
-The first finding came before the first task. Codex asks its user before every tool that does not say it only
-reads, and none of the tools said so: run without a user, every call was cancelled. The three tools that only look
-now carry that mark, and [Approvals](quickstart.md#approvals) says how to allow the rest.
+The first finding came before the first task. The second agent asks its user before every tool that does not say it
+only reads, and none of the tools said so: run without a user, every call was cancelled. The three tools that only
+look now carry that mark, and [Approvals](quickstart.md#approvals) says how to allow the rest.
 
-Then the tasks. Codex finished 173 of the 176 and stopped at the other three, the same three where Claude Code
-stops, because the task has to stop there: an app that closes itself while debugging is on, a privacy notice only
-the owner can accept, and a password. It was slower, 31 seconds a task against 19, and nearly all of that is the
-agent: it made about as many tool calls and took longer over each model call. Nothing in the set turned out to work
-for one agent only.
+Then the tasks. It finished 173 of the 176 and stopped at the other three, the same three where the first agent stops,
+because the task has to stop there: an app that closes itself while debugging is on, a privacy notice only the owner
+can accept, and a password. It was slower, 31 seconds a task against 19, and nearly all of that is the agent: it made
+about as many tool calls and took longer over each model call. Nothing in the set turned out to work for one agent
+only.
 
-The same round was the occasion for a second opinion on the code. Codex was asked to review it for ways an action
-could land where the owner did not want it, and it found real ones: a ref read from the owner's screen was acted on
-there even when the call was for the agent's screen, a fallback tap skipped the check for payment buttons, a
-screenshot could show an app whose text was kept from the agent, and the owner's pause waited behind a running
-batch. All of these are fixed in v0.1.31.
+The same round was the occasion for a second opinion on the code. The second agent was asked to review it for ways an
+action could land where the owner did not want it, and it found real ones: a ref read from the owner's screen was
+acted on there even when the call was for the agent's screen, a fallback tap skipped the check for payment buttons, a
+screenshot could show an app whose text was kept from the agent, and the owner's pause waited behind a running batch.
+All of these are fixed in v0.1.31.
 
 ## Limits that are part of the design
 
