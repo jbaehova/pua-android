@@ -3,6 +3,14 @@
 What changed in each release, newest first. Benchmark runs, documentation and build changes are left out: the
 [commit history](https://github.com/jbaehova/pua-android/commits/main) has them.
 
+## v0.1.35 (2026-12-25)
+
+The agent types without a word on your screen.
+
+**Fixed**
+
+- Each time the agent entered text, a small "Copied." came up on the owner's own screen, over whatever was there. Text goes into an app through the clipboard, and the phone announced it. Now it is told not to. As before, the owner's own clip is put back afterwards.
+
 ## v0.1.34 (2026-12-12)
 
 Nothing new to learn in this one: it makes what was there safer and cheaper.
