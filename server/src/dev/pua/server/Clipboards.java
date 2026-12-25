@@ -14,6 +14,8 @@ import java.lang.reflect.Method;
 final class Clipboards {
 
     private static final String SHELL = "com.android.shell";
+    /** System UI shows no "Copied" notice for a clip that the shell sets with this extra. */
+    private static final String QUIET = "com.android.systemui.SUPPRESS_CLIPBOARD_OVERLAY";
 
     private Clipboards() {
     }
@@ -39,7 +41,7 @@ final class Clipboards {
         // Keeps the text out of clipboard previews and history where the platform honors it.
         extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
         clip.getDescription().setExtras(extras);
-        call(clipboard, "setPrimaryClip", clip);
+        set(clipboard, clip);
         try {
             if (byKey || !field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
                 long now = SystemClock.uptimeMillis();
@@ -54,8 +56,7 @@ final class Clipboards {
                 SystemClock.sleep(150);
             }
         } finally {
-            if (previous != null) call(clipboard, "setPrimaryClip", previous);
-            else call(clipboard, "clearPrimaryClip");
+            restore(clipboard, previous);
         }
     }
 
@@ -67,12 +68,25 @@ final class Clipboards {
         Object clipboard = service();
         ClipData previous = (ClipData) call(clipboard, "getPrimaryClip");
         String marker = "pua-android-probe-" + SystemClock.uptimeMillis();
-        call(clipboard, "setPrimaryClip", ClipData.newPlainText("pua-android", marker));
+        set(clipboard, ClipData.newPlainText("pua-android", marker));
         ClipData back = (ClipData) call(clipboard, "getPrimaryClip");
         boolean readable = back != null && back.getItemCount() > 0 && marker.contentEquals(back.getItemAt(0).getText());
-        if (previous != null) call(clipboard, "setPrimaryClip", previous);
-        else call(clipboard, "clearPrimaryClip");
+        restore(clipboard, previous);
         return readable ? null : "the shell user cannot read the clipboard, so the owner's clip cannot be restored";
+    }
+
+    /** Sets a clip without the "Copied" notice on the owner's screen. */
+    private static void set(Object clipboard, ClipData clip) throws Exception {
+        PersistableBundle old = clip.getDescription().getExtras();
+        PersistableBundle extras = old == null ? new PersistableBundle() : new PersistableBundle(old);
+        extras.putBoolean(QUIET, true);
+        clip.getDescription().setExtras(extras);
+        call(clipboard, "setPrimaryClip", clip);
+    }
+
+    private static void restore(Object clipboard, ClipData previous) throws Exception {
+        if (previous != null) set(clipboard, previous);
+        else call(clipboard, "clearPrimaryClip");
     }
 
     private static Object service() throws Exception {
