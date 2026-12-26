@@ -4,14 +4,14 @@
   "title": "pua-android",
   "description": "Let an AI agent use the apps on your Android phone, on a hidden screen, while you keep using it.",
   "version": "0.1.35",
-  "websiteUrl": "https://jbaehova.github.io/pua-android/docs/install/",
+  "websiteUrl": "https://pua-android.wiki/docs/install/",
   "repository": {
     "url": "https://github.com/jbaehova/pua-android",
     "source": "github"
   },
   "icons": [
     {
-      "src": "https://jbaehova.github.io/pua-android/apple-touch-icon.png",
+      "src": "https://pua-android.wiki/apple-touch-icon.png",
       "mimeType": "image/png",
       "sizes": ["180x180"]
     }

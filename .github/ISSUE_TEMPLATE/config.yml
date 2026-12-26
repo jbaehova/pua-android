@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/jbaehova/pua-android/security/advisories/new
     about: Report it privately, not in a public issue. SECURITY.md says what to include.
   - name: Something that does not work yet
-    url: https://jbaehova.github.io/pua-android/docs/known-limits/
+    url: https://pua-android.wiki/docs/known-limits/
     about: Known limits lists what the agent cannot do or see for now, and why.

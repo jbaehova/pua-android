@@ -27,9 +27,9 @@ import (
 
 const (
 	repoURL = "https://github.com/jbaehova/pua-android"
-	// siteURL is where the site is published. GitHub Pages serves it under the repository's name.
-	siteURL  = "https://jbaehova.github.io/pua-android/"
-	sitePath = "/pua-android/"
+	// siteURL is where the site is published: GitHub Pages, under the project's own domain.
+	siteURL  = "https://pua-android.wiki/"
+	sitePath = "/"
 	rawURL   = "https://raw.githubusercontent.com/jbaehova/pua-android/main/"
 )
 

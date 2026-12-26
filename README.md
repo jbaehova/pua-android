@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://jbaehova.github.io/pua-android/">Website</a>&nbsp;&nbsp;&nbsp;
+  <a href="https://pua-android.wiki/">Website</a>&nbsp;&nbsp;&nbsp;
   <a href="docs/install.md">Install</a>&nbsp;&nbsp;&nbsp;
   <a href="docs/quickstart.md">Quick start</a>&nbsp;&nbsp;&nbsp;
   <a href="docs/benchmark.md">Benchmark</a>&nbsp;&nbsp;&nbsp;
@@ -28,8 +28,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jbaehova/pua-android?color=111111" alt="Apache-2.0 license"></a>
 </p>
 
-<p align="center"><a href="https://jbaehova.github.io/pua-android/demo.mp4"><img src="assets/demo.webp" width="440" alt="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the fastest route from Gangnam Station to Seoul Station in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></a></p>
-<p align="center"><sub>A real run on a Galaxy S25: 2 min 52 s, shown at five times the speed. A script swipes the videos on the left. <a href="https://jbaehova.github.io/pua-android/demo.mp4">Larger and slower, as a video</a>.</sub></p>
+<p align="center"><a href="https://pua-android.wiki/demo.mp4"><img src="assets/demo.webp" width="440" alt="Left: your screen, where short videos of animals are swiped through. Right, at the same time: the agent's hidden screen, where the agent finds the fastest route from Gangnam Station to Seoul Station in Naver Map and draws it as a line map with twelve stations on excalidraw.com."></a></p>
+<p align="center"><sub>A real run on a Galaxy S25: 2 min 52 s, shown at five times the speed. A script swipes the videos on the left. <a href="https://pua-android.wiki/demo.mp4">Larger and slower, as a video</a>.</sub></p>
 
 ## What it is
 
